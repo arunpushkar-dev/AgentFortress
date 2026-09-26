@@ -98,7 +98,9 @@ class FTERegistry:
         ftes_dir = ftes_dir or FTES_DIR
         loaded: list[FTE] = []
         seen_roles: dict[str, str] = {}
-        for manifest_path in sorted(ftes_dir.glob("*/agent.yaml")):
+        # Discover at any depth so crews can be grouped in a subfolder
+        # (e.g. ftes/pentest/recon/agent.yaml) as well as ftes/<name>/agent.yaml.
+        for manifest_path in sorted(ftes_dir.rglob("agent.yaml")):
             folder = manifest_path.parent
             manifest = load_manifest(folder)
 

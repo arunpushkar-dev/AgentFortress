@@ -16,8 +16,8 @@ each phase.
 | **6** | **Component 5: Memory** — short-term session + long-term findings store; RAG with source validation; web search; memory guardrails (ASI06) | ✅ done |
 | **7** | **A2A collaboration** — Agent Card registry; `delegate` tool; interaction-matrix enforcement; signed messages; delegation-depth cap | ✅ done |
 | **8** | **Component 6: Observability + Audit** — model/tool logs; traces; token/latency/cost metrics; append-only audit ledger; evals | ✅ done |
-| 9 | **The pentest crew** — Recon, Scanner, Enumerator, Vuln Analyst, Reporter, Pentest Lead from the template; wire the matrix | ⬜ next |
-| 10 | **Enterprise UI** — FastAPI + React screens (dashboard, engagement view, guardrails, scope auth, findings, audit, import) | ⬜ |
+| **9** | **The pentest crew** — Recon, Scanner, Enumerator, Vuln Analyst, Reporter, Pentest Lead from the template; wire the matrix | ✅ done |
+| 10 | **Enterprise UI** — FastAPI + React screens (dashboard, engagement view, guardrails, scope auth, findings, audit, import) | ⬜ next |
 | 11 | **Import experience & docs** — `fte validate/import` CLI; `docs/SECURITY.md` risk→control table; final end-to-end demo | ⬜ |
 
 ---
@@ -304,3 +304,35 @@ audited; evals pass). ruff-clean, black-clean, offline.
 - Cost is estimated from a small default price table (self-hosted = free);
   operators tune `PRICES`. Spans are duration-based (not distributed tracing);
   the JSON trace files are ready for a UI timeline (Phase 10).
+
+---
+
+## Phase 9 — The pentest crew (first tenant) (done)
+
+**Delivered** — six portable FTE folders under `ftes/pentest/`, each built from
+the template, that the **generic** harness runs unchanged:
+
+| FTE | Icon | Profile | Tools (grant) |
+|-----|------|---------|---------------|
+| Pentest Lead | 🎖 | read-only | read, write, delegate, recall |
+| Recon | 🐰 | read-only | read, write, http_get, dns_lookup, remember, delegate |
+| Scanner | 🔍 | pentest-active | bash, write, remember, delegate |
+| Enumerator | 🧩 | pentest-active | bash, write, remember, delegate |
+| Vuln Analyst | 🧪 | read-only | read, recall, web_search, write, remember, delegate |
+| Reporter | 📝 | read-only | read, write, recall |
+
+- The registry now discovers FTEs at any depth (`rglob`), so a crew can live in a
+  subfolder while each member stays a self-contained, portable folder.
+- Least agency verified: every crew grant is a subset of its profile's allow-list.
+- Wired to the shipped interaction matrix (Lead → each stage; the linear
+  Recon→Scanner→Enumerator→Vuln Analyst→Reporter chain; Reporter asks no one).
+- `delegate` added to `pentest-active` so active roles can pass work down-chain.
+
+**Definition of Done:** 104 tests pass (crew discovery, least-agency check, matrix
+chain, Lead→Recon delegation e2e). ruff-clean, black-clean, offline.
+
+**Assumptions flagged**
+
+- Active scanning tools (nmap/whatweb) run only in the Docker sandbox; the
+  offline tests drive the crew with scripted models, so no real scanning occurs.
+  A live run needs the sandbox image built and a human-authorized scope.

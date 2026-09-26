@@ -520,6 +520,53 @@ def phase8() -> Path:
     )
 
 
+def phase9() -> Path:
+    return render_infographic(
+        slug="phase9_pentest_crew",
+        title="Phase 9 - The pentest crew (first tenant)",
+        subtitle="Six portable FTEs the GENERIC harness runs unchanged.",
+        sections=[
+            (
+                "The crew (authorized methodology)",
+                [
+                    "🎖 Pentest Lead  - plan + delegate (read-only)",
+                    "🐰 Recon        - passive OSINT/DNS (read-only)",
+                    "🔍 Scanner      - active port/service scan (pentest-active)",
+                    "🧩 Enumerator   - service/tech fingerprint (pentest-active)",
+                    "🧪 Vuln Analyst - CVE mapping / risk (read-only)",
+                    "📝 Reporter     - CISO-grade report (read-only)",
+                ],
+            ),
+            (
+                "Least agency per role",
+                [
+                    "each FTE granted only the tools its stage needs",
+                    "active roles (Scanner/Enumerator) use the sandbox + pentest-active",
+                    "analysis/report roles stay read-only",
+                    "every grant is a subset of its profile's allow-list",
+                ],
+            ),
+            (
+                "Wired to the interaction matrix",
+                [
+                    "Lead -> {Recon,Scanner,Enumerator,Vuln Analyst,Reporter}",
+                    "Recon -> Scanner -> Enumerator -> Vuln Analyst -> Reporter",
+                    "Reporter asks no one; off-chain calls default-denied",
+                ],
+            ),
+            (
+                "Nothing pentest-specific in harness/",
+                [
+                    "the crew is just ftes/pentest/<role>/ folders",
+                    "registry discovers them at any depth; drop-in portable",
+                    "e2e: Lead delegates to Recon, result flows back, audited",
+                ],
+            ),
+        ],
+        footer="Definition of Done: 104 tests pass - ruff clean - black clean - crew runs on the generic harness.",
+    )
+
+
 PHASES = {
     "phase0": phase0,
     "phase1": phase1,
@@ -530,6 +577,7 @@ PHASES = {
     "phase6": phase6,
     "phase7": phase7,
     "phase8": phase8,
+    "phase9": phase9,
 }
 
 
