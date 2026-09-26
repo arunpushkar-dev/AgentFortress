@@ -31,10 +31,52 @@ app = FastAPI(title="AgentFortress", version="0.1.0")
 ENGAGEMENTS_DIR = REPO_ROOT / ".harness" / "engagements"
 STATIC_DIR = Path(__file__).resolve().parent / "static"
 WEB_DIST = REPO_ROOT / "web" / "dist"
+ICONS_DIR = REPO_ROOT / "icons"
+FTE_ICONS_FILE = REPO_ROOT / ".harness" / "fte_icons.json"
+
+# Serve the icon library (robot avatars) so the UI can show + change agent icons.
+if ICONS_DIR.exists():
+    app.mount("/icons", StaticFiles(directory=str(ICONS_DIR)), name="icons")
 
 
 def _settings():
     return load_settings()
+
+
+# --------------------------------------------------------------------------- #
+# Agent icons: a library of image files + a per-FTE override the user can set.
+# --------------------------------------------------------------------------- #
+
+
+def _available_icons() -> list[str]:
+    if not ICONS_DIR.exists():
+        return []
+    exts = {".png", ".svg", ".jpg", ".jpeg", ".webp", ".gif"}
+    return sorted(p.name for p in ICONS_DIR.iterdir() if p.suffix.lower() in exts)
+
+
+def _icon_overrides() -> dict[str, str]:
+    if FTE_ICONS_FILE.exists():
+        return json.loads(FTE_ICONS_FILE.read_text(encoding="utf-8"))
+    return {}
+
+
+def _save_icon_override(folder: str, icon_file: str) -> None:
+    data = _icon_overrides()
+    data[folder] = icon_file
+    FTE_ICONS_FILE.parent.mkdir(parents=True, exist_ok=True)
+    FTE_ICONS_FILE.write_text(json.dumps(data, indent=2), encoding="utf-8")
+
+
+def _resolve_icon_file(folder: str, all_folders: list[str], icons: list[str]) -> str | None:
+    """The user's chosen icon for an FTE, else a deterministic default from the library."""
+    override = _icon_overrides().get(folder)
+    if override and override in icons:
+        return override
+    if not icons:
+        return None
+    # Stable default: assign library icons round-robin by folder order.
+    return icons[all_folders.index(folder) % len(icons)]
 
 
 # --------------------------------------------------------------------------- #
@@ -79,14 +121,19 @@ def backends() -> list[dict]:
 def ftes() -> list[dict]:
     s = _settings()
     reg = FTERegistry.discover(s)
+    icons = _available_icons()
+    folders = [f.folder_name for f in reg.all()]
     out = []
     for fte in reg.all():
         state = fte.persisted_state()
+        icon_file = _resolve_icon_file(fte.folder_name, folders, icons)
         out.append(
             {
                 "folder": fte.folder_name,
                 "role": fte.role,
-                "icon": fte.icon,
+                "icon": fte.icon,  # emoji fallback
+                "icon_url": (f"/icons/{icon_file}" if icon_file else None),
+                "icon_file": icon_file,
                 "intent": fte.intent,
                 "guardrail_profile": fte.guardrail_profile,
                 "tools": fte.manifest.tools.allow,
@@ -96,6 +143,29 @@ def ftes() -> list[dict]:
             }
         )
     return out
+
+
+@app.get("/api/icons")
+def icons() -> list[dict]:
+    """The icon library available for agents."""
+    return [{"file": name, "url": f"/icons/{name}"} for name in _available_icons()]
+
+
+class IconRequest(BaseModel):
+    icon: str
+
+
+@app.post("/api/ftes/{folder}/icon")
+def set_icon(folder: str, req: IconRequest) -> dict:
+    """Change an agent's icon (persisted to .harness/fte_icons.json)."""
+    available = _available_icons()
+    if req.icon not in available:
+        raise HTTPException(status_code=400, detail=f"unknown icon '{req.icon}'")
+    reg = FTERegistry.discover(_settings())
+    if folder not in {f.folder_name for f in reg.all()}:
+        raise HTTPException(status_code=404, detail=f"no FTE folder '{folder}'")
+    _save_icon_override(folder, req.icon)
+    return {"folder": folder, "icon_file": req.icon, "icon_url": f"/icons/{req.icon}"}
 
 
 @app.get("/api/guardrails")

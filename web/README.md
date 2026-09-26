@@ -21,8 +21,12 @@ npm run build      # emits web/dist/, which the FastAPI app serves at / if prese
 
 ## Screens
 
-Dashboard (FTE cards + live run), Guardrails, Interaction Matrix, Scope
-Authorization, Audit ledger, Evals, Agent Import (schema validation).
+A messaging-style layout: a left panel lists the AI FTEs (avatar + role + a
+one-line role description); the right panel is a chat with the selected agent.
+Each agent's avatar can be changed from the icon library (`icons/`) via the
+header's **Change icon** picker. The left panel's lower section opens the
+fortress screens: Guardrails, Interaction Matrix, Scope Authorization, Audit
+ledger, Evals, and Agent Import.
 
 > Note: a zero-build fallback dashboard ships in `api/static/index.html`, served
 > by FastAPI when `web/dist/` is absent — so the UI works even without Node.

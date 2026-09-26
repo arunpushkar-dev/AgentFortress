@@ -65,3 +65,36 @@ def test_dashboard_served():
     r = client.get("/")
     assert r.status_code == 200
     assert "AgentFortress" in r.text
+
+
+def test_icons_library_listed():
+    icons = client.get("/api/icons").json()
+    files = {i["file"] for i in icons}
+    assert any(f.lower().endswith((".png", ".svg")) for f in files)
+    # each icon is actually served
+    first = icons[0]["url"]
+    assert client.get(first).status_code == 200
+
+
+def test_ftes_carry_icon_url():
+    ftes = client.get("/api/ftes").json()
+    assert all("icon_url" in f for f in ftes)
+    assert any(f["icon_url"] for f in ftes)  # at least defaults assigned
+
+
+def test_change_agent_icon(monkeypatch, tmp_path):
+    import api.main as m
+
+    monkeypatch.setattr(m, "FTE_ICONS_FILE", tmp_path / "fte_icons.json")
+    icons = client.get("/api/icons").json()
+    if not icons:
+        return  # no icon library on this machine
+    choice = icons[-1]["file"]
+    r = client.post("/api/ftes/recon/icon", json={"icon": choice})
+    assert r.status_code == 200 and r.json()["icon_file"] == choice
+    # persisted + reflected
+    recon = next(f for f in client.get("/api/ftes").json() if f["folder"] == "recon")
+    assert recon["icon_url"].endswith(choice)
+    # unknown icon rejected, unknown folder 404
+    assert client.post("/api/ftes/recon/icon", json={"icon": "nope.zzz"}).status_code == 400
+    assert client.post("/api/ftes/ghost/icon", json={"icon": choice}).status_code == 404
