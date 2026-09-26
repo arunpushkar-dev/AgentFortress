@@ -432,6 +432,51 @@ def phase6() -> Path:
     )
 
 
+def phase7() -> Path:
+    return render_infographic(
+        slug="phase7_a2a",
+        title="Phase 7 - A2A collaboration",
+        subtitle="Agents ask peers for help - but the fortress decides who may talk to whom.",
+        sections=[
+            (
+                "Agent Cards (discovery)",
+                [
+                    "each FTE advertises role, icon, intent, skills, callable?",
+                    "analogous to /.well-known/agent-card.json",
+                    "the broker uses cards to describe & decide delegation",
+                ],
+            ),
+            (
+                "The delegate(role, task) tool",
+                [
+                    "hands a sub-task to a peer and returns its result into context",
+                    "runs the callee at depth+1, inheriting caller scope",
+                    "operates via ctx.extras -> tools stay independent of a2a",
+                ],
+            ),
+            (
+                "The broker = the gatehouse (ASI07 / ASI08)",
+                [
+                    "interaction matrix enforced (default DENY) - fortress decision",
+                    "callable_by_peers flag respected",
+                    "delegation-depth cap prevents cascading loops",
+                    "messages HMAC-signed with the fortress key + size-bounded",
+                ],
+            ),
+            (
+                "Proven by tests",
+                [
+                    "Recon -> Scanner allowed (matrix); result flows back",
+                    "Reporter -> anyone refused (default deny)",
+                    "non-callable peer + depth cap both refuse",
+                    "every delegation audit-logged",
+                ],
+            ),
+        ],
+        footer="Definition of Done: 94 tests pass - ruff clean - black clean - matrix + depth cap + signed messages.",
+    )
+
+
 PHASES = {
     "phase0": phase0,
     "phase1": phase1,
@@ -440,6 +485,7 @@ PHASES = {
     "phase4": phase4,
     "phase5": phase5,
     "phase6": phase6,
+    "phase7": phase7,
 }
 
 

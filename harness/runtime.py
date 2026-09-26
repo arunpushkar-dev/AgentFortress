@@ -8,6 +8,7 @@ one place that connects a portable FTE to the fortress's enforcement machinery.
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -63,6 +64,8 @@ def build_agent(
     sandbox=None,
     memory: MemoryManager | None = None,
     web_search=None,
+    broker=None,
+    delegation_depth: int = 0,
 ) -> RunnableAgent:
     """Assemble a guarded ReAct agent for an FTE using its guardrail profile.
 
@@ -93,6 +96,10 @@ def build_agent(
         ctx.extras["memory"] = memory
     if web_search is not None:
         ctx.extras["web_search"] = web_search
+    # A2A: attach the broker + this agent's delegation depth so `delegate` works.
+    if broker is not None:
+        ctx.extras["broker"] = broker
+        ctx.extras["delegation_depth"] = delegation_depth
     base_prompt = build_system_content(fte, knowledge=knowledge)
 
     # Sanitise untrusted tool output when the profile asks for it (ASI01/LLM01).
@@ -119,3 +126,45 @@ def build_agent(
     return RunnableAgent(
         fte=fte, agent=agent, guard=guard, engine=engine, profile=profile, ctx=ctx, memory=memory
     )
+
+
+def build_broker(
+    settings: Settings,
+    registry,
+    llm_for: Callable[[str], LLMClient],
+    *,
+    workspace: Path,
+    ledger: AuditLedger | None = None,
+):
+    """Wire an A2ABroker whose agent factory builds guarded agents per role.
+
+    Delegated agents are constructed at depth+1 and share this broker + ledger,
+    so nested delegation is itself matrix- and depth-capped. Kept here (the
+    top-level orchestrator) so the a2a package never imports the runtime.
+    """
+    from harness.a2a.broker import A2ABroker
+    from harness.a2a.cards import card_from_fte
+
+    cards = {f.role: card_from_fte(f) for f in registry.all()}
+    profiles = {f.role: settings.guardrail_profiles[f.guardrail_profile] for f in registry.all()}
+    engine = GuardrailEngine(ledger=ledger)
+
+    holder: dict = {}
+
+    def agent_factory(role: str, depth: int) -> RunnableAgent:
+        fte = registry.by_role(role)
+        if fte is None:
+            raise ValueError(f"no FTE for role '{role}'")
+        return build_agent(
+            fte,
+            llm_for(role),
+            settings,
+            workspace=workspace,
+            ledger=ledger,
+            broker=holder.get("broker"),
+            delegation_depth=depth,
+        )
+
+    broker = A2ABroker(cards, settings.matrix, engine, profiles, agent_factory, ledger=ledger)
+    holder["broker"] = broker
+    return broker

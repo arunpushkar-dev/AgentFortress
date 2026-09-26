@@ -18,6 +18,7 @@ from collections.abc import Callable
 
 from harness.guardrails.checks import (
     autonomy_check,
+    collaboration_check,
     execution_check,
     input_check,
     memory_check,
@@ -43,6 +44,7 @@ DEFAULT_CHECKS: list[Check] = [
     execution_check.check,
     autonomy_check.check,
     memory_check.check,
+    collaboration_check.check,
 ]
 
 

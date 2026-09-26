@@ -14,8 +14,8 @@ each phase.
 | **4** | **Component 3: Context** — context builder (prompt layers + history + tool results + intent); history strategy; input guardrails (injection filter, untrusted-instruction stripping) | ✅ done |
 | **5** | **Component 4: Environment** — disposable Docker sandbox, scoped bind-mount, orphan cleanup; execution guardrails; **Scope Authorization Gate** | ✅ done |
 | **6** | **Component 5: Memory** — short-term session + long-term findings store; RAG with source validation; web search; memory guardrails (ASI06) | ✅ done |
-| 7 | **A2A collaboration** — Agent Card registry; `delegate` tool; interaction-matrix enforcement; signed messages; delegation-depth cap | ⬜ next |
-| 8 | **Component 6: Observability + Audit** — model/tool logs; traces; token/latency/cost metrics; append-only audit ledger; evals | ⬜ |
+| **7** | **A2A collaboration** — Agent Card registry; `delegate` tool; interaction-matrix enforcement; signed messages; delegation-depth cap | ✅ done |
+| 8 | **Component 6: Observability + Audit** — model/tool logs; traces; token/latency/cost metrics; append-only audit ledger; evals | ⬜ next |
 | 9 | **The pentest crew** — Recon, Scanner, Enumerator, Vuln Analyst, Reporter, Pentest Lead from the template; wire the matrix | ⬜ |
 | 10 | **Enterprise UI** — FastAPI + React screens (dashboard, engagement view, guardrails, scope auth, findings, audit, import) | ⬜ |
 | 11 | **Import experience & docs** — `fte validate/import` CLI; `docs/SECURITY.md` risk→control table; final end-to-end demo | ⬜ |
@@ -248,3 +248,31 @@ results quarantined, memory policy enforced). ruff-clean, black-clean, offline.
 - `web_search` uses a pluggable provider from `ctx.extras`; there is no default
   network searcher (tests inject a fake), so the tool fails closed when none is
   configured.
+
+---
+
+## Phase 7 — A2A collaboration (done)
+
+**Delivered**
+
+- `harness/a2a/cards.py`: `AgentCard` discovery metadata (role, icon, intent,
+  skills, callable?) — analogous to `/.well-known/agent-card.json`.
+- `harness/a2a/identity.py`: `FortressIdentity` — HMAC-SHA256 message signing with
+  a persisted fortress key (ASI07).
+- `harness/a2a/message.py`: signed, size-bounded `A2AMessage` envelope.
+- `harness/a2a/broker.py`: `A2ABroker` — the gatehouse. Every delegation is
+  evaluated against the **caller's** profile (interaction matrix default-deny,
+  callable flag, delegation-depth cap — ASI07/ASI08), signed+verified, run at
+  depth+1 via an injected agent factory, and audit-logged.
+- `harness/guardrails/checks/collaboration_check.py` added to the engine.
+- `delegate(role, task)` tool; `runtime.build_broker` wires a broker whose agent
+  factory builds guarded agents per role (so nested delegation is itself capped).
+
+**Definition of Done:** 94 tests pass (Recon→Scanner allowed, Reporter refused,
+non-callable + depth cap refused, delegations audited). ruff/black clean, offline.
+
+**Assumptions flagged**
+
+- Signing uses a symmetric fortress key (HMAC) rather than per-agent asymmetric
+  keys/mTLS; sufficient for a single-fortress trust domain, and the envelope is
+  ready to carry stronger credentials later.
