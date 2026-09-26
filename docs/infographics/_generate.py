@@ -477,6 +477,49 @@ def phase7() -> Path:
     )
 
 
+def phase8() -> Path:
+    return render_infographic(
+        slug="phase8_observability",
+        title="Phase 8 - Component 6: Observability + Audit",
+        subtitle="Every model call, tool call, and decision is logged, traced, metered.",
+        sections=[
+            (
+                "Traces (span per unit of work)",
+                [
+                    "one trace-id per session; a span for each model/tool call",
+                    "duration + attributes captured; persisted to the trace dir",
+                    "replay exactly what an agent did and how long it took",
+                ],
+            ),
+            (
+                "Metrics (LLM10 visibility)",
+                [
+                    "model calls, tool calls, tools denied",
+                    "tokens in/out, total latency, estimated cost (price table)",
+                    "per-tool call counts",
+                ],
+            ),
+            (
+                "Immutable audit ledger",
+                [
+                    "append-only JSONL: guardrail decisions, model/tool calls, A2A",
+                    "ObservedLLM wraps any client; SessionObserver records + logs",
+                    "CLI: agentfortress audit -n 20",
+                ],
+            ),
+            (
+                "Evals harness (red-team checks)",
+                [
+                    "run_evals(cases) -> pass/fail with detail",
+                    "built-ins: denied tool blocked, injection neutralised, deny>allow",
+                    "CLI: agentfortress evals (exits non-zero on any failure)",
+                ],
+            ),
+        ],
+        footer="Definition of Done: 100 tests pass - ruff clean - black clean - full session traced + audited.",
+    )
+
+
 PHASES = {
     "phase0": phase0,
     "phase1": phase1,
@@ -486,6 +529,7 @@ PHASES = {
     "phase5": phase5,
     "phase6": phase6,
     "phase7": phase7,
+    "phase8": phase8,
 }
 
 

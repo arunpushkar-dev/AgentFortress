@@ -139,6 +139,7 @@ class ReActAgent:
         gate: Gate | None = None,
         context: ContextBuilder | None = None,
         observation_filter: ObservationFilter | None = None,
+        observer=None,
     ) -> None:
         self.llm = llm
         self.registry = registry
@@ -150,6 +151,8 @@ class ReActAgent:
         self.context = context or ContextBuilder()
         # Untrusted tool output is sanitised before it enters the context.
         self.observation_filter = observation_filter or (lambda t: t)
+        # Optional Component-6 observer (records tool spans/metrics).
+        self.observer = observer
         system = base_system_prompt + PROTOCOL + build_tool_docs(registry, tool_grants)
         self.messages: list[Message] = [Message("system", system)]
 
@@ -172,16 +175,23 @@ class ReActAgent:
                 args = {}
 
             allowed, reason = self.gate(name, args)
+            import time as _time
+
+            t0 = _time.perf_counter()
+            ok = False
             if not allowed:
                 # Denied: the tool NEVER executes. The model is told why.
                 obs = f"DENIED: {reason}"
                 calls.append(ToolCallRecord(name, args, allowed=False, observation=obs))
             else:
                 result = self.registry.execute(name, args, self.ctx)
+                ok = result.ok
                 # Tool output is UNTRUSTED content -> sanitise before it enters context.
                 obs = self.observation_filter(result.observation())
                 calls.append(ToolCallRecord(name, args, allowed=True, observation=obs))
 
+            if self.observer is not None:
+                self.observer.record_tool_call(name, allowed, _time.perf_counter() - t0, ok)
             self.messages.append(Message("user", f"OBSERVATION: {obs}"))
 
         return ReActResult(

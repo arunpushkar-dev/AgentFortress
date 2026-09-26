@@ -104,7 +104,8 @@ Built incrementally, one component at a time. See [`docs/ROADMAP.md`](docs/ROADM
 - ✅ **Phase 5 — Component 4: Environment**: disposable Docker sandbox, execution guardrails, Scope Authorization Gate.
 - ✅ **Phase 6 — Component 5: Memory**: findings store, embedded RAG with source validation, web-search tool.
 - ✅ **Phase 7 — A2A collaboration**: agent cards, delegate tool, matrix enforcement, signed messages, depth cap.
-- ⬜ Phase 8 — Observability · Phase 9 — Pentest crew · Phase 10 — UI · Phase 11 — Import & docs
+- ✅ **Phase 8 — Component 6: Observability + Audit**: traces, metrics, immutable ledger, evals harness.
+- ⬜ Phase 9 — Pentest crew · Phase 10 — UI · Phase 11 — Import & docs
 
 ---
 

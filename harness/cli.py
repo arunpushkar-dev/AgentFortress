@@ -284,6 +284,53 @@ def chat(
         console.print(f"[bold cyan]{target.icon} {target.role}>[/bold cyan] {reply}")
 
 
+@app.command()
+def audit(
+    limit: int = typer.Option(20, "--limit", "-n", help="Show the most recent N events.")
+) -> None:
+    """View the tail of the append-only audit ledger."""
+    from harness.observability.audit import AuditLedger
+
+    events = AuditLedger().read(limit=limit)
+    if not events:
+        console.print("[yellow]The audit ledger is empty.[/yellow]")
+        return
+    table = Table(title=f"Audit ledger (last {len(events)})")
+    table.add_column("ts", style="dim", no_wrap=True)
+    table.add_column("type", style="cyan")
+    table.add_column("actor")
+    table.add_column("detail")
+    for e in events:
+        if e.get("type") == "guardrail_decision":
+            d = e.get("decision", {})
+            detail = f"{d.get('effect')} [{d.get('control')}] {(e.get('action') or {}).get('tool') or (e.get('action') or {}).get('kind')}"
+        elif e.get("type") == "a2a_delegation":
+            detail = f"{e.get('effect')} {e.get('caller')}->{e.get('callee')}"
+        else:
+            detail = e.get("tool") or e.get("model") or ""
+        table.add_row(
+            str(e.get("ts", ""))[:19], str(e.get("type", "")), str(e.get("actor", "")), str(detail)
+        )
+    console.print(table)
+
+
+@app.command()
+def evals() -> None:
+    """Run the built-in guardrail evals (offline red-team checks)."""
+    from harness.observability.evals import default_cases, run_evals
+
+    results = run_evals(default_cases())
+    table = Table(title="Guardrail evals")
+    table.add_column("case", style="cyan")
+    table.add_column("result")
+    table.add_column("detail")
+    for r in results:
+        table.add_row(r.name, "[green]PASS[/green]" if r.passed else "[red]FAIL[/red]", r.detail)
+    console.print(table)
+    if not all(r.passed for r in results):
+        raise typer.Exit(code=1)
+
+
 scope_app = typer.Typer(help="Scope Authorization Gate (human approval for active operations).")
 app.add_typer(scope_app, name="scope")
 

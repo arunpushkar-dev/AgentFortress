@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="844" viewBox="0 0 1000 844" font-family="system-ui, -apple-system, Segoe UI, sans-serif">
+<rect width="1000" height="844" rx="18" fill="#0f172a"/>
+<rect x="32" y="32" width="936" height="96" rx="12" fill="#1e293b"/>
+<text x="56" y="72" font-size="30" font-weight="700" fill="#e2e8f0">🏰 Phase 8 - Component 6: Observability + Audit</text>
+<text x="56" y="102" font-size="16" fill="#94a3b8">Every model call, tool call, and decision is logged, traced, metered.</text>
+<rect x="32" y="160" width="936" height="138" rx="12" fill="#1e293b"/>
+<rect x="32" y="160" width="6" height="138" rx="3" fill="#38bdf8"/>
+<text x="56" y="190" font-size="19" font-weight="700" fill="#38bdf8">Traces (span per unit of work)</text>
+<circle cx="62" cy="215" r="3" fill="#a78bfa"/><text x="76" y="220" font-size="15" fill="#e2e8f0">one trace-id per session; a span for each model/tool call</text>
+<circle cx="62" cy="241" r="3" fill="#a78bfa"/><text x="76" y="246" font-size="15" fill="#e2e8f0">duration + attributes captured; persisted to the trace dir</text>
+<circle cx="62" cy="267" r="3" fill="#a78bfa"/><text x="76" y="272" font-size="15" fill="#e2e8f0">replay exactly what an agent did and how long it took</text>
+<rect x="32" y="318" width="936" height="138" rx="12" fill="#1e293b"/>
+<rect x="32" y="318" width="6" height="138" rx="3" fill="#38bdf8"/>
+<text x="56" y="348" font-size="19" font-weight="700" fill="#38bdf8">Metrics (LLM10 visibility)</text>
+<circle cx="62" cy="373" r="3" fill="#a78bfa"/><text x="76" y="378" font-size="15" fill="#e2e8f0">model calls, tool calls, tools denied</text>
+<circle cx="62" cy="399" r="3" fill="#a78bfa"/><text x="76" y="404" font-size="15" fill="#e2e8f0">tokens in/out, total latency, estimated cost (price table)</text>
+<circle cx="62" cy="425" r="3" fill="#a78bfa"/><text x="76" y="430" font-size="15" fill="#e2e8f0">per-tool call counts</text>
+<rect x="32" y="476" width="936" height="138" rx="12" fill="#1e293b"/>
+<rect x="32" y="476" width="6" height="138" rx="3" fill="#38bdf8"/>
+<text x="56" y="506" font-size="19" font-weight="700" fill="#38bdf8">Immutable audit ledger</text>
+<circle cx="62" cy="531" r="3" fill="#a78bfa"/><text x="76" y="536" font-size="15" fill="#e2e8f0">append-only JSONL: guardrail decisions, model/tool calls, A2A</text>
+<circle cx="62" cy="557" r="3" fill="#a78bfa"/><text x="76" y="562" font-size="15" fill="#e2e8f0">ObservedLLM wraps any client; SessionObserver records + logs</text>
+<circle cx="62" cy="583" r="3" fill="#a78bfa"/><text x="76" y="588" font-size="15" fill="#e2e8f0">CLI: agentfortress audit -n 20</text>
+<rect x="32" y="634" width="936" height="138" rx="12" fill="#1e293b"/>
+<rect x="32" y="634" width="6" height="138" rx="3" fill="#38bdf8"/>
+<text x="56" y="664" font-size="19" font-weight="700" fill="#38bdf8">Evals harness (red-team checks)</text>
+<circle cx="62" cy="689" r="3" fill="#a78bfa"/><text x="76" y="694" font-size="15" fill="#e2e8f0">run_evals(cases) -&gt; pass/fail with detail</text>
+<circle cx="62" cy="715" r="3" fill="#a78bfa"/><text x="76" y="720" font-size="15" fill="#e2e8f0">built-ins: denied tool blocked, injection neutralised, deny&gt;allow</text>
+<circle cx="62" cy="741" r="3" fill="#a78bfa"/><text x="76" y="746" font-size="15" fill="#e2e8f0">CLI: agentfortress evals (exits non-zero on any failure)</text>
+<text x="32" y="820" font-size="14" fill="#4ade80">Definition of Done: 100 tests pass - ruff clean - black clean - full session traced + audited.</text>
+</svg>

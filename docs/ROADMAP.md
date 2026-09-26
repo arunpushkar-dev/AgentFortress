@@ -15,8 +15,8 @@ each phase.
 | **5** | **Component 4: Environment** — disposable Docker sandbox, scoped bind-mount, orphan cleanup; execution guardrails; **Scope Authorization Gate** | ✅ done |
 | **6** | **Component 5: Memory** — short-term session + long-term findings store; RAG with source validation; web search; memory guardrails (ASI06) | ✅ done |
 | **7** | **A2A collaboration** — Agent Card registry; `delegate` tool; interaction-matrix enforcement; signed messages; delegation-depth cap | ✅ done |
-| 8 | **Component 6: Observability + Audit** — model/tool logs; traces; token/latency/cost metrics; append-only audit ledger; evals | ⬜ next |
-| 9 | **The pentest crew** — Recon, Scanner, Enumerator, Vuln Analyst, Reporter, Pentest Lead from the template; wire the matrix | ⬜ |
+| **8** | **Component 6: Observability + Audit** — model/tool logs; traces; token/latency/cost metrics; append-only audit ledger; evals | ✅ done |
+| 9 | **The pentest crew** — Recon, Scanner, Enumerator, Vuln Analyst, Reporter, Pentest Lead from the template; wire the matrix | ⬜ next |
 | 10 | **Enterprise UI** — FastAPI + React screens (dashboard, engagement view, guardrails, scope auth, findings, audit, import) | ⬜ |
 | 11 | **Import experience & docs** — `fte validate/import` CLI; `docs/SECURITY.md` risk→control table; final end-to-end demo | ⬜ |
 
@@ -276,3 +276,31 @@ non-callable + depth cap refused, delegations audited). ruff/black clean, offlin
 - Signing uses a symmetric fortress key (HMAC) rather than per-agent asymmetric
   keys/mTLS; sufficient for a single-fortress trust domain, and the envelope is
   ready to carry stronger credentials later.
+
+---
+
+## Phase 8 — Component 6: Observability + Audit (done)
+
+**Delivered**
+
+- `harness/observability/tracing.py`: `Tracer`/`Trace`/`Span` — one trace-id per
+  session, a span (with duration + attributes) per model/tool call, persisted to
+  the trace dir.
+- `harness/observability/metrics.py`: `Metrics` — model/tool call counts, tokens
+  in/out, latency, estimated cost from an operator-tunable price table (LLM10).
+- `harness/observability/observer.py`: `SessionObserver` + `ObservedLLM` — the
+  glue that times model calls, records tool spans, and writes structured
+  `model_call`/`tool_call` log lines to the ledger. Entirely optional.
+- `harness/observability/evals.py`: a small evals harness + built-in red-team
+  checks (denied tool blocked, injection neutralised, deny beats allow).
+- CLI: `agentfortress audit` (ledger tail) and `agentfortress evals`.
+- `runtime.build_agent` accepts an `observer` and wraps the model client.
+
+**Definition of Done:** 100 tests pass (a full run is traced, metered and
+audited; evals pass). ruff-clean, black-clean, offline.
+
+**Assumptions flagged**
+
+- Cost is estimated from a small default price table (self-hosted = free);
+  operators tune `PRICES`. Spans are duration-based (not distributed tracing);
+  the JSON trace files are ready for a UI timeline (Phase 10).

@@ -40,6 +40,7 @@ class RunnableAgent:
     profile: GuardrailProfile
     ctx: ToolContext
     memory: MemoryManager | None = None
+    observer: object | None = None
 
     def run(self, task: str):
         # Fresh per-turn counters each task (rate/consumption caps are per turn).
@@ -66,6 +67,7 @@ def build_agent(
     web_search=None,
     broker=None,
     delegation_depth: int = 0,
+    observer=None,
 ) -> RunnableAgent:
     """Assemble a guarded ReAct agent for an FTE using its guardrail profile.
 
@@ -112,6 +114,12 @@ def build_agent(
     else:
         obs_filter = None
 
+    # Component 6: wrap the model client so every call is timed/metered/traced.
+    if observer is not None:
+        from harness.observability.observer import ObservedLLM
+
+        llm = ObservedLLM(llm, observer)
+
     agent = ReActAgent(
         llm,
         registry,
@@ -122,9 +130,17 @@ def build_agent(
         gate=guard.gate,  # <- every tool call now passes through the guardrail engine
         context=ContextBuilder(history=history or FullHistory()),
         observation_filter=obs_filter,
+        observer=observer,
     )
     return RunnableAgent(
-        fte=fte, agent=agent, guard=guard, engine=engine, profile=profile, ctx=ctx, memory=memory
+        fte=fte,
+        agent=agent,
+        guard=guard,
+        engine=engine,
+        profile=profile,
+        ctx=ctx,
+        memory=memory,
+        observer=observer,
     )
 
 
