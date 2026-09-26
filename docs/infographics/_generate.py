@@ -340,12 +340,60 @@ def phase4() -> Path:
     )
 
 
+def phase5() -> Path:
+    return render_infographic(
+        slug="phase5_environment",
+        title="Phase 5 - Component 4: Environment",
+        subtitle="The disposable sandbox + the Scope Authorization Gate.",
+        sections=[
+            (
+                "The sandbox (untrusted code runs ONLY here)",
+                [
+                    "DockerSandboxRunner: disposable container, bind-mounted /work,",
+                    "  no ambient network, labelled for orphan cleanup, non-root",
+                    "LocalSandboxRunner: DEV/TEST fallback (never used implicitly)",
+                    "separate sandbox image (Dockerfile.sandbox) from the control plane",
+                ],
+            ),
+            (
+                "Execution guardrails (ASI05)",
+                [
+                    "shell allow/deny enforced in CODE before any command runs",
+                    "deny-list wins; allow-list gates the rest",
+                    "sandbox_required: no sandbox attached -> execution refused",
+                    "bash tool runs only through a bound sandbox",
+                ],
+            ),
+            (
+                "Scope Authorization Gate (ASI09)",
+                [
+                    "nothing active runs until a human authorises the target scope",
+                    "ScopeStore records who/when/what, persisted to .harness/scopes.json",
+                    "autonomy_check returns needs_approval for gated actions",
+                    "CLI: agentfortress scope authorize|list|revoke",
+                ],
+            ),
+            (
+                "Proven by tests",
+                [
+                    "deny-listed shell command blocked in the loop (never executed)",
+                    "allow-listed command runs and returns output",
+                    "bash refused when no sandbox is attached",
+                    "scope store round-trip; approval gate flips to allow once granted",
+                ],
+            ),
+        ],
+        footer="Definition of Done: 77 tests pass - ruff clean - black clean - shell walls enforced in code.",
+    )
+
+
 PHASES = {
     "phase0": phase0,
     "phase1": phase1,
     "phase2": phase2,
     "phase3": phase3,
     "phase4": phase4,
+    "phase5": phase5,
 }
 
 

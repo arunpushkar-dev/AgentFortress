@@ -58,11 +58,19 @@ def list_dir(ctx: ToolContext, path: str = ".") -> ToolResult:
 
 @tool
 def bash(ctx: ToolContext, command: str) -> ToolResult:
-    """Run a shell command (PLACEHOLDER - real execution is sandboxed in Phase 5)."""
-    return ToolResult.failure(
-        "bash is not yet executable: shell commands run only inside the Docker "
-        "sandbox, which is delivered in Phase 5. (command was not run)"
-    )
+    """Run a shell command inside the session's disposable sandbox."""
+    sandbox = ctx.extras.get("sandbox")
+    if sandbox is None:
+        # No sandbox attached -> refuse. Shell commands NEVER run in the control
+        # plane; a sandbox must be explicitly bound to the session (ASI05).
+        return ToolResult.failure("no sandbox is attached to this session; shell execution refused")
+    result = sandbox.exec(command)
+    if result.blocked:
+        return ToolResult.failure(f"blocked by execution guardrail: {result.reason}")
+    body = f"exit={result.exit_code}\n{result.stdout}".rstrip()
+    if result.stderr:
+        body += f"\n[stderr]\n{result.stderr.rstrip()}"
+    return ToolResult.success(body) if result.exit_code == 0 else ToolResult.failure(body)
 
 
 @tool

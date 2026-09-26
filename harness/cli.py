@@ -284,5 +284,70 @@ def chat(
         console.print(f"[bold cyan]{target.icon} {target.role}>[/bold cyan] {reply}")
 
 
+scope_app = typer.Typer(help="Scope Authorization Gate (human approval for active operations).")
+app.add_typer(scope_app, name="scope")
+
+
+@scope_app.command("authorize")
+def scope_authorize(
+    target: str = typer.Argument(..., help="Target domain/host to authorize."),
+    scopes: str = typer.Option(
+        "target:read,scan:active", "--scopes", help="Comma-separated scopes."
+    ),
+    note: str = typer.Option("", "--note", help="Reason / ticket reference."),
+) -> None:
+    """Record a human authorization for a target scope (the gate's explicit 'yes')."""
+    from harness.environment.scope import ScopeStore
+
+    approver = (
+        __import__("os").environ.get("USER")
+        or __import__("os").environ.get("USERNAME")
+        or "operator"
+    )
+    auth = ScopeStore().authorize(
+        target, [s.strip() for s in scopes.split(",") if s.strip()], approver, note
+    )
+    console.print(
+        Panel(
+            f"Authorized [bold]{auth.target}[/bold]\nscopes: {', '.join(auth.scopes)}\n"
+            f"approved_by: {auth.approved_by}  at {auth.ts}",
+            title="Scope authorized",
+            border_style="green",
+        )
+    )
+
+
+@scope_app.command("list")
+def scope_list() -> None:
+    """List authorized target scopes."""
+    from harness.environment.scope import ScopeStore
+
+    auths = ScopeStore().list()
+    if not auths:
+        console.print("[yellow]No target scopes authorized yet.[/yellow]")
+        return
+    table = Table(title="Authorized scopes")
+    table.add_column("target", style="cyan")
+    table.add_column("scopes")
+    table.add_column("approved_by")
+    table.add_column("when")
+    for a in auths:
+        table.add_row(a.target, ", ".join(a.scopes), a.approved_by, a.ts)
+    console.print(table)
+
+
+@scope_app.command("revoke")
+def scope_revoke(target: str = typer.Argument(..., help="Target to revoke.")) -> None:
+    """Revoke a previously authorized target scope."""
+    from harness.environment.scope import ScopeStore
+
+    removed = ScopeStore().revoke(target)
+    console.print(
+        f"[green]revoked[/green] {target}"
+        if removed
+        else f"[yellow]no such scope[/yellow] {target}"
+    )
+
+
 if __name__ == "__main__":  # pragma: no cover
     app()

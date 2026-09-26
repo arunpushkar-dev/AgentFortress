@@ -16,7 +16,13 @@ from __future__ import annotations
 
 from collections.abc import Callable
 
-from harness.guardrails.checks import input_check, resources_check, tools_check
+from harness.guardrails.checks import (
+    autonomy_check,
+    execution_check,
+    input_check,
+    resources_check,
+    tools_check,
+)
 from harness.guardrails.profiles import GuardrailProfile
 from harness.guardrails.types import Action, Decision, EvalContext
 from harness.observability.audit import AuditLedger
@@ -28,10 +34,13 @@ Check = Callable[[Action, GuardrailProfile, EvalContext], Decision | None]
 # kinds it does not own, so adding one never affects unrelated actions.
 #   Phase 3: tools (ASI02), resources (LLM10)
 #   Phase 4: input (ASI01/LLM01/LLM10)
+#   Phase 5: execution (ASI05), autonomy (ASI09/ASI10)
 DEFAULT_CHECKS: list[Check] = [
     tools_check.check,
     resources_check.check,
     input_check.check,
+    execution_check.check,
+    autonomy_check.check,
 ]
 
 

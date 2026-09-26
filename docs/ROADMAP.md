@@ -12,8 +12,8 @@ each phase.
 | **2** | **Component 2: Tools** — `@tool` registry + auto-schema; core tools; loop → ReAct with step budget; per-FTE tool grants | ✅ done |
 | **3** | **Guardrail engine (foundation)** — profile schema + loader + `engine.evaluate(action, profile)`; tool-call checks; denied tool never runs and is audit-logged | ✅ done |
 | **4** | **Component 3: Context** — context builder (prompt layers + history + tool results + intent); history strategy; input guardrails (injection filter, untrusted-instruction stripping) | ✅ done |
-| 5 | **Component 4: Environment** — disposable Docker sandbox, scoped bind-mount, orphan cleanup; execution guardrails; **Scope Authorization Gate** | ⬜ next |
-| 6 | **Component 5: Memory** — short-term session + long-term findings store; RAG with source validation; web search; memory guardrails (ASI06) | ⬜ |
+| **5** | **Component 4: Environment** — disposable Docker sandbox, scoped bind-mount, orphan cleanup; execution guardrails; **Scope Authorization Gate** | ✅ done |
+| 6 | **Component 5: Memory** — short-term session + long-term findings store; RAG with source validation; web search; memory guardrails (ASI06) | ⬜ next |
 | 7 | **A2A collaboration** — Agent Card registry; `delegate` tool; interaction-matrix enforcement; signed messages; delegation-depth cap | ⬜ |
 | 8 | **Component 6: Observability + Audit** — model/tool logs; traces; token/latency/cost metrics; append-only audit ledger; evals | ⬜ |
 | 9 | **The pentest crew** — Recon, Scanner, Enumerator, Vuln Analyst, Reporter, Pentest Lead from the template; wire the matrix | ⬜ |
@@ -185,3 +185,34 @@ back REDACTED, never as an override). ruff-clean, black-clean.
   (message-count elision) so tests stay offline; an LLM summariser is a drop-in.
 - Injection detection is a conservative pattern set (a soft defence); the hard
   defences remain least agency + sandboxing.
+
+---
+
+## Phase 5 — Component 4: Environment (sandbox) (done)
+
+**Delivered**
+
+- `harness/environment/sandbox.py`: `Sandbox` enforces the shell allow/deny wall
+  in code (ASI05), then delegates to a runner. `DockerSandboxRunner` (disposable,
+  labelled, bind-mounted `/work`, network-off by default, orphan cleanup) is the
+  production boundary; `LocalSandboxRunner` is an explicit DEV/TEST fallback.
+- `harness/environment/Dockerfile.sandbox`: the separate sandbox image (nmap,
+  dnsutils, curl, whatweb, ripgrep, python), non-root.
+- The `bash` tool now executes only through a sandbox bound to the session; with
+  no sandbox attached it refuses (shell never runs in the control plane).
+- `harness/guardrails/checks/execution_check.py` (ASI05) + `autonomy_check.py`
+  (ASI09/10, human-approval gating) added to the engine's default checks.
+- `harness/environment/scope.py`: the **Scope Authorization Gate** — a persisted
+  `ScopeStore` of human-approved targets. CLI: `agentfortress scope
+  authorize|list|revoke`.
+
+**Definition of Done:** 77 tests pass (deny-listed command blocked in the loop,
+allowed command runs, bash refused without a sandbox, scope round-trip, approval
+gate). ruff-clean, black-clean, offline.
+
+**Assumptions flagged**
+
+- Automated tests use `LocalSandboxRunner` (no Docker in CI); the Docker runner
+  and `Dockerfile.sandbox` are exercised manually. Per-domain egress restriction
+  is enforced at the tool layer + scope gate; container networking is off by
+  default (deny) and on for scope-only/allowlist.

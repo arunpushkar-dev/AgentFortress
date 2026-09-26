@@ -60,10 +60,12 @@ def test_path_escape_refused(tmp_path):
     assert "escapes the workspace" in r.error
 
 
-def test_bash_is_placeholder(tmp_path):
+def test_bash_refused_without_sandbox(tmp_path):
+    # With no sandbox attached to the context, bash refuses (shell never runs
+    # in the control plane). See test_e2e_phase5 for the sandboxed path.
     r = GLOBAL_REGISTRY.execute("bash", {"command": "echo hi"}, _ctx(tmp_path))
     assert r.ok is False
-    assert "Phase 5" in r.error
+    assert "no sandbox" in r.error.lower()
 
 
 def test_missing_tool_and_exception_capture(tmp_path):

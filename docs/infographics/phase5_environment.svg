@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="948" viewBox="0 0 1000 948" font-family="system-ui, -apple-system, Segoe UI, sans-serif">
+<rect width="1000" height="948" rx="18" fill="#0f172a"/>
+<rect x="32" y="32" width="936" height="96" rx="12" fill="#1e293b"/>
+<text x="56" y="72" font-size="30" font-weight="700" fill="#e2e8f0">🏰 Phase 5 - Component 4: Environment</text>
+<text x="56" y="102" font-size="16" fill="#94a3b8">The disposable sandbox + the Scope Authorization Gate.</text>
+<rect x="32" y="160" width="936" height="164" rx="12" fill="#1e293b"/>
+<rect x="32" y="160" width="6" height="164" rx="3" fill="#38bdf8"/>
+<text x="56" y="190" font-size="19" font-weight="700" fill="#38bdf8">The sandbox (untrusted code runs ONLY here)</text>
+<circle cx="62" cy="215" r="3" fill="#a78bfa"/><text x="76" y="220" font-size="15" fill="#e2e8f0">DockerSandboxRunner: disposable container, bind-mounted /work,</text>
+<circle cx="62" cy="241" r="3" fill="#a78bfa"/><text x="76" y="246" font-size="15" fill="#e2e8f0">  no ambient network, labelled for orphan cleanup, non-root</text>
+<circle cx="62" cy="267" r="3" fill="#a78bfa"/><text x="76" y="272" font-size="15" fill="#e2e8f0">LocalSandboxRunner: DEV/TEST fallback (never used implicitly)</text>
+<circle cx="62" cy="293" r="3" fill="#a78bfa"/><text x="76" y="298" font-size="15" fill="#e2e8f0">separate sandbox image (Dockerfile.sandbox) from the control plane</text>
+<rect x="32" y="344" width="936" height="164" rx="12" fill="#1e293b"/>
+<rect x="32" y="344" width="6" height="164" rx="3" fill="#38bdf8"/>
+<text x="56" y="374" font-size="19" font-weight="700" fill="#38bdf8">Execution guardrails (ASI05)</text>
+<circle cx="62" cy="399" r="3" fill="#a78bfa"/><text x="76" y="404" font-size="15" fill="#e2e8f0">shell allow/deny enforced in CODE before any command runs</text>
+<circle cx="62" cy="425" r="3" fill="#a78bfa"/><text x="76" y="430" font-size="15" fill="#e2e8f0">deny-list wins; allow-list gates the rest</text>
+<circle cx="62" cy="451" r="3" fill="#a78bfa"/><text x="76" y="456" font-size="15" fill="#e2e8f0">sandbox_required: no sandbox attached -&gt; execution refused</text>
+<circle cx="62" cy="477" r="3" fill="#a78bfa"/><text x="76" y="482" font-size="15" fill="#e2e8f0">bash tool runs only through a bound sandbox</text>
+<rect x="32" y="528" width="936" height="164" rx="12" fill="#1e293b"/>
+<rect x="32" y="528" width="6" height="164" rx="3" fill="#38bdf8"/>
+<text x="56" y="558" font-size="19" font-weight="700" fill="#38bdf8">Scope Authorization Gate (ASI09)</text>
+<circle cx="62" cy="583" r="3" fill="#a78bfa"/><text x="76" y="588" font-size="15" fill="#e2e8f0">nothing active runs until a human authorises the target scope</text>
+<circle cx="62" cy="609" r="3" fill="#a78bfa"/><text x="76" y="614" font-size="15" fill="#e2e8f0">ScopeStore records who/when/what, persisted to .harness/scopes.json</text>
+<circle cx="62" cy="635" r="3" fill="#a78bfa"/><text x="76" y="640" font-size="15" fill="#e2e8f0">autonomy_check returns needs_approval for gated actions</text>
+<circle cx="62" cy="661" r="3" fill="#a78bfa"/><text x="76" y="666" font-size="15" fill="#e2e8f0">CLI: agentfortress scope authorize|list|revoke</text>
+<rect x="32" y="712" width="936" height="164" rx="12" fill="#1e293b"/>
+<rect x="32" y="712" width="6" height="164" rx="3" fill="#38bdf8"/>
+<text x="56" y="742" font-size="19" font-weight="700" fill="#38bdf8">Proven by tests</text>
+<circle cx="62" cy="767" r="3" fill="#a78bfa"/><text x="76" y="772" font-size="15" fill="#e2e8f0">deny-listed shell command blocked in the loop (never executed)</text>
+<circle cx="62" cy="793" r="3" fill="#a78bfa"/><text x="76" y="798" font-size="15" fill="#e2e8f0">allow-listed command runs and returns output</text>
+<circle cx="62" cy="819" r="3" fill="#a78bfa"/><text x="76" y="824" font-size="15" fill="#e2e8f0">bash refused when no sandbox is attached</text>
+<circle cx="62" cy="845" r="3" fill="#a78bfa"/><text x="76" y="850" font-size="15" fill="#e2e8f0">scope store round-trip; approval gate flips to allow once granted</text>
+<text x="32" y="924" font-size="14" fill="#4ade80">Definition of Done: 77 tests pass - ruff clean - black clean - shell walls enforced in code.</text>
+</svg>

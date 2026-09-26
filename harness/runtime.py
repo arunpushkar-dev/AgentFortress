@@ -52,8 +52,14 @@ def build_agent(
     registry: ToolRegistry | None = None,
     history: HistoryStrategy | None = None,
     knowledge: list[str] | None = None,
+    sandbox=None,
 ) -> RunnableAgent:
-    """Assemble a guarded ReAct agent for an FTE using its guardrail profile."""
+    """Assemble a guarded ReAct agent for an FTE using its guardrail profile.
+
+    ``sandbox`` (a :class:`harness.environment.Sandbox`) is attached to the tool
+    context so the ``bash`` tool can execute; if omitted, ``bash`` refuses to run
+    (shell execution never happens in the control plane).
+    """
     registry = registry or GLOBAL_REGISTRY
     profile = settings.guardrail_profiles[fte.guardrail_profile]
 
@@ -61,6 +67,8 @@ def build_agent(
     guard = SessionGuard(engine, profile, fte.manifest.tools.allow, actor=fte.role)
 
     ctx = ToolContext(workspace=workspace)
+    if sandbox is not None:
+        ctx.extras["sandbox"] = sandbox.bind(workspace)
     base_prompt = build_system_content(fte, knowledge=knowledge)
 
     # Sanitise untrusted tool output when the profile asks for it (ASI01/LLM01).

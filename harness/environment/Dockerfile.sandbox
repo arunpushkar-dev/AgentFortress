@@ -1,0 +1,20 @@
+# =============================================================================
+# AgentFortress :: SANDBOX image (untrusted agent code runs here, never elsewhere)
+# =============================================================================
+# Deliberately separate from the control-plane image. Ships only the tools the
+# pentest crew's shell allow-list permits. Runs as a non-root user with a
+# bind-mounted /work scoped workspace; the control plane launches it disposably
+# (per session), with no ambient network unless the egress policy allows it.
+FROM debian:12-slim
+
+RUN apt-get update && apt-get install -y --no-install-recommends \
+      nmap dnsutils curl ca-certificates whatweb ripgrep python3 python3-pip \
+    && rm -rf /var/lib/apt/lists/*
+
+# Non-root; no shell escalation tools installed.
+RUN useradd -m -u 10001 agent
+USER agent
+WORKDIR /work
+
+# The control plane injects the actual command; this is just a safe idle default.
+CMD ["/bin/sh", "-lc", "echo AgentFortress sandbox ready"]
