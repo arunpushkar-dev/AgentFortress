@@ -17,12 +17,15 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Any
 
+from harness.context.builder import ContextBuilder
 from harness.llm.base import LLMClient, Message
 from harness.tools.base import ToolContext
 from harness.tools.registry import ToolRegistry
 
 # gate(tool_name, args) -> (allowed, reason)
 Gate = Callable[[str, dict[str, Any]], tuple[bool, str]]
+# observation_filter(text) -> sanitised text (untrusted tool output; ASI01/LLM01)
+ObservationFilter = Callable[[str], str]
 
 
 @dataclass
@@ -134,6 +137,8 @@ class ReActAgent:
         tool_grants: list[str],
         step_budget: int = 25,
         gate: Gate | None = None,
+        context: ContextBuilder | None = None,
+        observation_filter: ObservationFilter | None = None,
     ) -> None:
         self.llm = llm
         self.registry = registry
@@ -141,6 +146,10 @@ class ReActAgent:
         self.tool_grants = tool_grants
         self.step_budget = step_budget
         self.gate = gate or _default_gate(tool_grants)
+        # Component 3 decides what history to actually send each call.
+        self.context = context or ContextBuilder()
+        # Untrusted tool output is sanitised before it enters the context.
+        self.observation_filter = observation_filter or (lambda t: t)
         system = base_system_prompt + PROTOCOL + build_tool_docs(registry, tool_grants)
         self.messages: list[Message] = [Message("system", system)]
 
@@ -149,7 +158,7 @@ class ReActAgent:
         calls: list[ToolCallRecord] = []
 
         for step in range(1, self.step_budget + 1):
-            response = self.llm.chat(self.messages)
+            response = self.llm.chat(self.context.assemble(self.messages))
             self.messages.append(Message("assistant", response.content))
             action, final = parse_step(response.content)
 
@@ -169,7 +178,8 @@ class ReActAgent:
                 calls.append(ToolCallRecord(name, args, allowed=False, observation=obs))
             else:
                 result = self.registry.execute(name, args, self.ctx)
-                obs = result.observation()
+                # Tool output is UNTRUSTED content -> sanitise before it enters context.
+                obs = self.observation_filter(result.observation())
                 calls.append(ToolCallRecord(name, args, allowed=True, observation=obs))
 
             self.messages.append(Message("user", f"OBSERVATION: {obs}"))

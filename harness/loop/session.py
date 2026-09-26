@@ -19,17 +19,14 @@ class LoopBudgetError(RuntimeError):
 
 
 def build_system_message(fte: FTE) -> Message:
-    """Assemble the FTE's system message: its intent + its system prompt.
+    """Assemble the FTE's system message via the Component-3 context builder.
 
-    The intent is injected here (per the brief) so the agent - and later the
-    goal-drift check (ASI01) - always has the single outcome it owns in view.
+    The intent is injected (per the brief) so the agent - and later the goal-drift
+    check (ASI01) - always has the single outcome it owns in view.
     """
-    parts = [
-        f"# Intent\n{fte.intent}",
-        fte.system_prompt_text().strip(),
-    ]
-    parts.extend(fte.static_context())
-    return Message(role="system", content="\n\n".join(p for p in parts if p))
+    from harness.context.builder import build_system_content
+
+    return Message(role="system", content=build_system_content(fte))
 
 
 class Session:

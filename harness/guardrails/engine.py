@@ -16,7 +16,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 
-from harness.guardrails.checks import resources_check, tools_check
+from harness.guardrails.checks import input_check, resources_check, tools_check
 from harness.guardrails.profiles import GuardrailProfile
 from harness.guardrails.types import Action, Decision, EvalContext
 from harness.observability.audit import AuditLedger
@@ -24,8 +24,15 @@ from harness.observability.audit import AuditLedger
 # A check: (action, profile, ctx) -> Decision | None
 Check = Callable[[Action, GuardrailProfile, EvalContext], Decision | None]
 
-# The Phase-3 check set. Later phases append input/execution/memory/collaboration.
-DEFAULT_CHECKS: list[Check] = [tools_check.check, resources_check.check]
+# Checks accumulate as components land. Each abstains (returns None) on action
+# kinds it does not own, so adding one never affects unrelated actions.
+#   Phase 3: tools (ASI02), resources (LLM10)
+#   Phase 4: input (ASI01/LLM01/LLM10)
+DEFAULT_CHECKS: list[Check] = [
+    tools_check.check,
+    resources_check.check,
+    input_check.check,
+]
 
 
 class GuardrailEngine:

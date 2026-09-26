@@ -293,7 +293,60 @@ def phase3() -> Path:
     )
 
 
-PHASES = {"phase0": phase0, "phase1": phase1, "phase2": phase2, "phase3": phase3}
+def phase4() -> Path:
+    return render_infographic(
+        slug="phase4_context",
+        title="Phase 4 - Component 3: Context",
+        subtitle="What the model sees each call - layered, budgeted, and sanitised.",
+        sections=[
+            (
+                "The context builder (layered)",
+                [
+                    "1 identity + intent   2 system prompt (four jobs)",
+                    "3 static context (policies / ROE)   4 retrieved knowledge (Phase 6)",
+                    "5 tool docs + protocol (appended by the loop)",
+                    "build_system_content() is the single canonical assembler",
+                ],
+            ),
+            (
+                "History strategy (pluggable)",
+                [
+                    "FullHistory - send everything (faithful, unbounded)",
+                    "WindowedHistory - system + most recent N turns",
+                    "CompactingHistory - collapse the middle into a summary",
+                    "the loop keeps full memory; the strategy decides what to send",
+                ],
+            ),
+            (
+                "Untrusted-content sanitisation (ASI01 / LLM01)",
+                [
+                    "tool output / RAG / A2A messages are UNTRUSTED by default",
+                    "injection patterns detected and redacted line-by-line (no silent edits)",
+                    "profile.input.strip_untrusted_instructions drives it",
+                    "input_check denies over-max_chars input (LLM10)",
+                ],
+            ),
+            (
+                "Wired into the runtime",
+                [
+                    "ReActAgent gained a ContextBuilder + observation_filter",
+                    "build_agent sanitises observations per the FTE's profile",
+                    "e2e: a poisoned file is read back REDACTED, never as an override",
+                    "legitimate content always preserved",
+                ],
+            ),
+        ],
+        footer="Definition of Done: 66 tests pass - ruff clean - black clean - injection neutralised in the loop.",
+    )
+
+
+PHASES = {
+    "phase0": phase0,
+    "phase1": phase1,
+    "phase2": phase2,
+    "phase3": phase3,
+    "phase4": phase4,
+}
 
 
 def main(argv: list[str]) -> None:

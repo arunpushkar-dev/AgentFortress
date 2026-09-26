@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="948" viewBox="0 0 1000 948" font-family="system-ui, -apple-system, Segoe UI, sans-serif">
+<rect width="1000" height="948" rx="18" fill="#0f172a"/>
+<rect x="32" y="32" width="936" height="96" rx="12" fill="#1e293b"/>
+<text x="56" y="72" font-size="30" font-weight="700" fill="#e2e8f0">🏰 Phase 4 - Component 3: Context</text>
+<text x="56" y="102" font-size="16" fill="#94a3b8">What the model sees each call - layered, budgeted, and sanitised.</text>
+<rect x="32" y="160" width="936" height="164" rx="12" fill="#1e293b"/>
+<rect x="32" y="160" width="6" height="164" rx="3" fill="#38bdf8"/>
+<text x="56" y="190" font-size="19" font-weight="700" fill="#38bdf8">The context builder (layered)</text>
+<circle cx="62" cy="215" r="3" fill="#a78bfa"/><text x="76" y="220" font-size="15" fill="#e2e8f0">1 identity + intent   2 system prompt (four jobs)</text>
+<circle cx="62" cy="241" r="3" fill="#a78bfa"/><text x="76" y="246" font-size="15" fill="#e2e8f0">3 static context (policies / ROE)   4 retrieved knowledge (Phase 6)</text>
+<circle cx="62" cy="267" r="3" fill="#a78bfa"/><text x="76" y="272" font-size="15" fill="#e2e8f0">5 tool docs + protocol (appended by the loop)</text>
+<circle cx="62" cy="293" r="3" fill="#a78bfa"/><text x="76" y="298" font-size="15" fill="#e2e8f0">build_system_content() is the single canonical assembler</text>
+<rect x="32" y="344" width="936" height="164" rx="12" fill="#1e293b"/>
+<rect x="32" y="344" width="6" height="164" rx="3" fill="#38bdf8"/>
+<text x="56" y="374" font-size="19" font-weight="700" fill="#38bdf8">History strategy (pluggable)</text>
+<circle cx="62" cy="399" r="3" fill="#a78bfa"/><text x="76" y="404" font-size="15" fill="#e2e8f0">FullHistory - send everything (faithful, unbounded)</text>
+<circle cx="62" cy="425" r="3" fill="#a78bfa"/><text x="76" y="430" font-size="15" fill="#e2e8f0">WindowedHistory - system + most recent N turns</text>
+<circle cx="62" cy="451" r="3" fill="#a78bfa"/><text x="76" y="456" font-size="15" fill="#e2e8f0">CompactingHistory - collapse the middle into a summary</text>
+<circle cx="62" cy="477" r="3" fill="#a78bfa"/><text x="76" y="482" font-size="15" fill="#e2e8f0">the loop keeps full memory; the strategy decides what to send</text>
+<rect x="32" y="528" width="936" height="164" rx="12" fill="#1e293b"/>
+<rect x="32" y="528" width="6" height="164" rx="3" fill="#38bdf8"/>
+<text x="56" y="558" font-size="19" font-weight="700" fill="#38bdf8">Untrusted-content sanitisation (ASI01 / LLM01)</text>
+<circle cx="62" cy="583" r="3" fill="#a78bfa"/><text x="76" y="588" font-size="15" fill="#e2e8f0">tool output / RAG / A2A messages are UNTRUSTED by default</text>
+<circle cx="62" cy="609" r="3" fill="#a78bfa"/><text x="76" y="614" font-size="15" fill="#e2e8f0">injection patterns detected and redacted line-by-line (no silent edits)</text>
+<circle cx="62" cy="635" r="3" fill="#a78bfa"/><text x="76" y="640" font-size="15" fill="#e2e8f0">profile.input.strip_untrusted_instructions drives it</text>
+<circle cx="62" cy="661" r="3" fill="#a78bfa"/><text x="76" y="666" font-size="15" fill="#e2e8f0">input_check denies over-max_chars input (LLM10)</text>
+<rect x="32" y="712" width="936" height="164" rx="12" fill="#1e293b"/>
+<rect x="32" y="712" width="6" height="164" rx="3" fill="#38bdf8"/>
+<text x="56" y="742" font-size="19" font-weight="700" fill="#38bdf8">Wired into the runtime</text>
+<circle cx="62" cy="767" r="3" fill="#a78bfa"/><text x="76" y="772" font-size="15" fill="#e2e8f0">ReActAgent gained a ContextBuilder + observation_filter</text>
+<circle cx="62" cy="793" r="3" fill="#a78bfa"/><text x="76" y="798" font-size="15" fill="#e2e8f0">build_agent sanitises observations per the FTE's profile</text>
+<circle cx="62" cy="819" r="3" fill="#a78bfa"/><text x="76" y="824" font-size="15" fill="#e2e8f0">e2e: a poisoned file is read back REDACTED, never as an override</text>
+<circle cx="62" cy="845" r="3" fill="#a78bfa"/><text x="76" y="850" font-size="15" fill="#e2e8f0">legitimate content always preserved</text>
+<text x="32" y="924" font-size="14" fill="#4ade80">Definition of Done: 66 tests pass - ruff clean - black clean - injection neutralised in the loop.</text>
+</svg>

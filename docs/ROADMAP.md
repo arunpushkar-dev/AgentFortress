@@ -11,8 +11,8 @@ each phase.
 | **1** | **Component 1: Loop** — provider-agnostic LLM client; AI FTE manifest loader + registry; per-FTE backend wizard (persisted); bare stateful loop | ✅ done |
 | **2** | **Component 2: Tools** — `@tool` registry + auto-schema; core tools; loop → ReAct with step budget; per-FTE tool grants | ✅ done |
 | **3** | **Guardrail engine (foundation)** — profile schema + loader + `engine.evaluate(action, profile)`; tool-call checks; denied tool never runs and is audit-logged | ✅ done |
-| 4 | **Component 3: Context** — context builder (prompt layers + history + tool results + intent); history strategy; input guardrails (injection filter, untrusted-instruction stripping) | ⬜ next |
-| 5 | **Component 4: Environment** — disposable Docker sandbox, scoped bind-mount, orphan cleanup; execution guardrails; **Scope Authorization Gate** | ⬜ |
+| **4** | **Component 3: Context** — context builder (prompt layers + history + tool results + intent); history strategy; input guardrails (injection filter, untrusted-instruction stripping) | ✅ done |
+| 5 | **Component 4: Environment** — disposable Docker sandbox, scoped bind-mount, orphan cleanup; execution guardrails; **Scope Authorization Gate** | ⬜ next |
 | 6 | **Component 5: Memory** — short-term session + long-term findings store; RAG with source validation; web search; memory guardrails (ASI06) | ⬜ |
 | 7 | **A2A collaboration** — Agent Card registry; `delegate` tool; interaction-matrix enforcement; signed messages; delegation-depth cap | ⬜ |
 | 8 | **Component 6: Observability + Audit** — model/tool logs; traces; token/latency/cost metrics; append-only audit ledger; evals | ⬜ |
@@ -156,3 +156,32 @@ never executes and the denial is written to the ledger. ruff-clean, black-clean.
   those components arrive (the engine already dispatches by action kind).
 - Tool-grant enforcement moved from the loop's default gate into the engine, so
   denials are now uniformly audit-logged.
+
+---
+
+## Phase 4 — Component 3: Context (done)
+
+**Delivered**
+
+- `harness/context/builder.py`: `build_system_content()` layers identity+intent,
+  the system prompt, static context, and retrieved knowledge (RAG slot, Phase 6);
+  `ContextBuilder.assemble()` applies the history strategy to the running messages.
+- `harness/context/history.py`: pluggable `HistoryStrategy` — `FullHistory`,
+  `WindowedHistory`, and `CompactingHistory` (collapses the middle into a summary;
+  a real LLM summariser can be injected without touching the loop).
+- `harness/context/sanitize.py`: untrusted-content defence (ASI01/LLM01) —
+  `detect_injection` + `strip_untrusted` redact instruction-override attempts
+  line-by-line and cap length, preserving legitimate content.
+- `harness/guardrails/checks/input_check.py`: denies over-`max_chars` input.
+- The ReAct loop now uses a `ContextBuilder` and an `observation_filter`;
+  `runtime.build_agent` sanitises untrusted tool output per the FTE's profile.
+
+**Definition of Done:** 66 tests pass (incl. e2e proving a poisoned file is read
+back REDACTED, never as an override). ruff-clean, black-clean.
+
+**Assumptions flagged**
+
+- The default summariser for `CompactingHistory` is a deterministic placeholder
+  (message-count elision) so tests stay offline; an LLM summariser is a drop-in.
+- Injection detection is a conservative pattern set (a soft defence); the hard
+  defences remain least agency + sandboxing.

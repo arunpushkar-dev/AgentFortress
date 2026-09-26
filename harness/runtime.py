@@ -12,11 +12,13 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from harness.config import Settings
+from harness.context.builder import ContextBuilder, build_system_content
+from harness.context.history import FullHistory, HistoryStrategy
+from harness.context.sanitize import strip_untrusted
 from harness.fte.registry import FTE
 from harness.guardrails import GuardrailEngine, GuardrailProfile, SessionGuard
 from harness.llm.base import LLMClient
 from harness.loop.react import ReActAgent
-from harness.loop.session import build_system_message
 from harness.observability.audit import AuditLedger
 from harness.tools import GLOBAL_REGISTRY
 from harness.tools.base import ToolContext
@@ -48,6 +50,8 @@ def build_agent(
     workspace: Path,
     ledger: AuditLedger | None = None,
     registry: ToolRegistry | None = None,
+    history: HistoryStrategy | None = None,
+    knowledge: list[str] | None = None,
 ) -> RunnableAgent:
     """Assemble a guarded ReAct agent for an FTE using its guardrail profile."""
     registry = registry or GLOBAL_REGISTRY
@@ -57,7 +61,17 @@ def build_agent(
     guard = SessionGuard(engine, profile, fte.manifest.tools.allow, actor=fte.role)
 
     ctx = ToolContext(workspace=workspace)
-    base_prompt = build_system_message(fte).content
+    base_prompt = build_system_content(fte, knowledge=knowledge)
+
+    # Sanitise untrusted tool output when the profile asks for it (ASI01/LLM01).
+    if profile.input.strip_untrusted_instructions:
+        max_chars = profile.input.max_chars
+
+        def obs_filter(text: str) -> str:
+            return strip_untrusted(text, max_chars=max_chars).text
+
+    else:
+        obs_filter = None
 
     agent = ReActAgent(
         llm,
@@ -67,5 +81,7 @@ def build_agent(
         tool_grants=fte.manifest.tools.allow,
         step_budget=settings.harness.loop.step_budget,
         gate=guard.gate,  # <- every tool call now passes through the guardrail engine
+        context=ContextBuilder(history=history or FullHistory()),
+        observation_filter=obs_filter,
     )
     return RunnableAgent(fte=fte, agent=agent, guard=guard, engine=engine, profile=profile, ctx=ctx)

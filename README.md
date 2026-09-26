@@ -100,7 +100,8 @@ Built incrementally, one component at a time. See [`docs/ROADMAP.md`](docs/ROADM
 - ✅ **Phase 1 — Component 1: Loop**: provider-agnostic LLM client, FTE manifest loader + registry, per-FTE backend wizard, bare stateful loop.
 - ✅ **Phase 2 — Component 2: Tools**: `@tool` auto-schema registry, core tools, ReAct loop, per-FTE tool grants.
 - ✅ **Phase 3 — Guardrail engine**: full profile schema, `engine.evaluate`, deny-beats-allow, fail-closed, audit ledger.
-- ⬜ Phase 4 — Context · Phase 5 — Sandbox · Phase 6 — Memory · … (see roadmap)
+- ✅ **Phase 4 — Component 3: Context**: layered context builder, pluggable history, untrusted-content sanitisation.
+- ⬜ Phase 5 — Sandbox · Phase 6 — Memory · Phase 7 — A2A · … (see roadmap)
 
 ---
 
