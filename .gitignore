@@ -1,0 +1,31 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.eggs/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+build/
+dist/
+venv/
+.venv/
+
+# AgentFortress runtime state (regenerated)
+.harness/
+.tmp/
+
+# Secrets & credentials (NEVER commit)
+.env
+credentials.json
+token.json
+
+# OS / editor
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+
+# Web build artifacts
+web/node_modules/
+web/dist/

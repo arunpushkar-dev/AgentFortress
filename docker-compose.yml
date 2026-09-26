@@ -1,0 +1,49 @@
+# =============================================================================
+# AgentFortress :: docker compose  ->  `docker compose up` on a clean machine
+# =============================================================================
+# Services:
+#   control  - the fortress CLI/control-plane (one-shot commands, doctor)
+#   api      - FastAPI backend + live transcripts   (fleshed out in Phase 10)
+#   web      - React SPA                             (fleshed out in Phase 10)
+#
+# The sandbox image (Phase 5) is built separately and launched per-session by
+# the control plane; it is intentionally NOT a long-running service here.
+services:
+  control:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: agentfortress-control:latest
+    env_file:
+      - .env
+    volumes:
+      - ./settings:/app/settings          # operator-editable settings (live)
+      - ./ftes:/app/ftes                  # drop-in agent folders (live)
+      - ./.harness:/app/.harness          # audit ledger + traces (persisted)
+    # One-shot by default; run e.g. `docker compose run --rm control configure`.
+    command: ["configure"]
+
+  api:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: agentfortress-control:latest
+    env_file:
+      - .env
+    # Phase 10 wires the FastAPI app at api/main.py. Placeholder command until then.
+    entrypoint: ["python", "-c"]
+    command: ["print('AgentFortress API service - implemented in Phase 10')"]
+    ports:
+      - "8000:8000"
+    volumes:
+      - ./settings:/app/settings
+      - ./ftes:/app/ftes
+      - ./.harness:/app/.harness
+    depends_on:
+      - control
+
+  # The React SPA (Phase 10). Declared now so the topology is stable.
+  # web:
+  #   build: ./web
+  #   ports: ["5173:5173"]
+  #   depends_on: [api]

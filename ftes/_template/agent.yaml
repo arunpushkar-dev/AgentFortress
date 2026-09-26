@@ -1,0 +1,54 @@
+# =============================================================================
+# THE STANDARD AI FTE TEMPLATE  (the importable agent contract)
+# =============================================================================
+# To add a new agent: copy this whole folder (ftes/_template/) to ftes/<your-fte>/
+# and edit this file. The harness validates it on load. An AI FTE is a single,
+# self-contained, PORTABLE folder - zipping it and dropping it into another
+# AgentFortress must make it work, subject to that fortress's guardrails.
+# See the master brief section 6.2 for the full contract.
+
+apiVersion: "agentfortress/v1"
+kind: "AIFTE"
+
+identity:
+  role: "Template"                 # short, crisp, unique skill label
+  icon: "🧩"                        # emoji shown in UI/registry
+  icon_svg: "icon.svg"             # optional richer icon (relative to this folder)
+  version: "0.1.0"
+  author: "you"
+  description: "One line shown in listings."
+
+intent: >
+  A single paragraph stating this agent's purpose and the outcome it is
+  responsible for. This is injected into context and advertised to peers,
+  and is the reference used to detect goal drift (ASI01).
+
+context:
+  system_prompt: "system_prompt.md"   # the four jobs: identity, capabilities,
+                                      # constraints, output conventions
+  static_files: []                    # optional always-on context (policies, ROE)
+
+backend:
+  # The actual choice is made by the per-FTE wizard on first run and persisted.
+  suggested: "ollama"
+
+tools:
+  allow: ["read", "write", "list"]    # tool ids this FTE may call (least agency)
+
+guardrails:
+  profile: "read-only"                # a profile name from settings/guardrails/
+  overrides: {}                       # optional per-agent TIGHTENING only
+                                      # (never loosening below the fortress default)
+
+collaboration:
+  callable_by_peers: true             # may other FTEs delegate to this one?
+  may_call: []                        # peer roles this FTE may ask for help
+                                      # (still gated by settings/interaction_matrix)
+
+memory:
+  long_term: true                     # may write to its findings/notes store
+  write_triggers: ["end_of_session"]  # when the harness consolidates its memory
+
+resources:
+  max_tokens_per_session: 200000
+  max_wall_clock_seconds: 900

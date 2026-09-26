@@ -1,0 +1,57 @@
+# Guardrail profile :: default
+# The fortress fallback, applied to any FTE that names no profile. Deliberately
+# strict (least agency): minimal tools, no shell, no active network. An FTE
+# should opt UP to a broader profile only when its job truly needs it.
+name: "default"
+description: "Strict fortress default (least agency). Minimal tools, no shell, no active net."
+
+input:
+  max_chars: 20000
+  prompt_injection_filters: true
+  strip_untrusted_instructions: true
+
+output:
+  redact_secrets: true
+  block_patterns: []
+
+tools:
+  mode: "allowlist"
+  allow: ["read", "write", "list"]
+  deny: ["bash", "port_scan", "delete_dir"]
+  per_tool_arg_validation: true
+
+execution:
+  sandbox_required: true
+  shell_allowlist: []
+  shell_denylist: ["rm", "dd", "mkfs", "sudo", "mv"]
+  network_egress:
+    mode: "deny"
+    allow_domains: []
+
+identity:
+  inherit_host_credentials: false
+  scopes: []
+
+memory:
+  validate_sources: true
+  quarantine_untrusted: true
+
+collaboration:
+  sign_messages: true
+  max_delegation_depth: 3
+  allowed_peers_from_matrix_only: true
+
+autonomy:
+  human_approval_required_for:
+    - "scope_authorization"
+  behavioral_scope:
+    rate_limit_actions_per_min: 60
+    anomaly_action: "halt"
+    kill_switch: true
+
+resources:
+  max_tool_calls_per_turn: 25
+  max_cost_usd_per_session: 5.00
+
+audit:
+  log_all_decisions: true

@@ -1,0 +1,24 @@
+# --- AgentFortress control-plane dependencies (pinned for supply-chain safety, ASI04) ---
+# Core config & validation
+pydantic>=2.6,<3.0
+PyYAML>=6.0,<7.0
+
+# CLI
+typer>=0.12,<1.0
+rich>=13.0
+
+# LLM access (OpenAI-SDK-compatible; one path serves OpenAI/Kimi/Ollama)
+openai>=1.30,<2.0
+
+# API layer (used from Phase 10; declared now so the image is stable)
+fastapi>=0.110,<1.0
+uvicorn[standard]>=0.29
+
+# Docker sandbox control (used from Phase 5)
+docker>=7.0,<8.0
+
+# --- dev / test ---
+pytest>=8.0
+pytest-cov>=5.0
+ruff>=0.4
+black>=24.0

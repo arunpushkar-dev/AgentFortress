@@ -1,0 +1,108 @@
+# 🏰 AgentFortress
+
+A generic, self-hosted, Docker-based **agentic harness** — the *fortress* — in
+which many specialist agents (**AI FTEs**) run safely. The harness supplies the
+runtime, enforces guardrails, and brokers which agents may talk to which. Agents
+are the residents; the fortress is the security boundary they all live inside.
+
+> **One rule above all:** the harness never knows what an FTE *does*. A Recon
+> agent, a Scanner, and a future Data Analyst all ride the identical loop, tools,
+> sandbox, memory, observability, and guardrail engine. That is what *generic*
+> means.
+
+The first crew to live inside it is an **authorized penetration-testing team**
+(recon → scanning → enumeration → vuln analysis → reporting) — but nothing in
+`harness/` is pentest-specific.
+
+---
+
+## The mental model
+
+```
+┌───────────────────────── THE FORTRESS (harness) ──────────────────────────┐
+│  Walls = guardrails · Gatehouse = A2A broker · Ledger = audit log          │
+│                                                                            │
+│   6 CORE COMPONENTS          PLATFORM LAYERS                               │
+│   1 Loop                     · AI FTE runtime (icon · intent · context)    │
+│   2 Tools                    · A2A collaboration + interaction matrix       │
+│   3 Context                  · Guardrail engine (OWASP-ASI aligned)         │
+│   4 Environment (sandbox)    · Settings & config store                     │
+│   5 Memory                   · Observability + immutable audit             │
+│   6 Observability                                                          │
+│                                                                            │
+│   Residents: 🐰 Recon  🔍 Scanner  🧩 Enumerator  🧪 Vuln Analyst           │
+│              📝 Reporter  🎖 Pentest Lead                                    │
+└────────────────────────────────────────────────────────────────────────────┘
+```
+
+---
+
+## Quick start
+
+### Local (Python 3.11+)
+
+```bash
+pip install -r requirements.txt
+pip install -e .
+
+cp .env.example .env          # fill in keys only for the backends you use
+
+agentfortress configure       # validate & display the whole fortress config
+agentfortress backends        # show the LLM backend catalog
+agentfortress list            # list the AI FTEs discovered under ftes/
+```
+
+### Docker
+
+```bash
+docker compose run --rm control configure
+```
+
+`git clone` + `docker compose up` brings the fortress up on a clean machine with
+no host pollution.
+
+---
+
+## Repository layout
+
+| Path | What lives here |
+|------|-----------------|
+| `settings/` | **Operator-editable** YAML: `harness.yaml`, `guardrails/` profiles, `interaction_matrix.yaml` |
+| `harness/` | **The generic fortress** — no tenant logic. Six components + guardrail engine + FTE runtime + A2A broker |
+| `ftes/` | **Portable agent folders.** Copy `_template/` to add one; `pentest/` is the first crew |
+| `api/` `web/` | FastAPI backend + React SPA (Phase 10) |
+| `docs/` | `ROADMAP.md`, per-phase infographics (`infographics/_generate.py`) |
+| `tests/` | `pytest` suite — unit + one offline, mocked-LLM end-to-end test per phase |
+
+---
+
+## Principles (non-negotiable)
+
+1. **Generic & reusable** — no tenant-specific logic in `harness/`.
+2. **Portable agents** — an AI FTE is one self-contained folder; zip and drop it in.
+3. **Security-first / least agency** — minimum tools, permissions, autonomy, peers. Default deny.
+4. **Hard vs soft constraints** — critical limits enforced in *code*, not merely requested in a prompt.
+5. **Fail-closed** — on any guardrail ambiguity or error, deny and log. Deny-list beats allow-list.
+6. **Everything auditable** — every model/tool/inter-agent/guardrail decision hits an append-only ledger.
+7. **Configurable, not hard-coded** — backends, guardrails, grants, and the matrix are all settings.
+8. **Transportable** — the whole system runs from Docker.
+
+---
+
+## Build status
+
+Built incrementally, one component at a time. See [`docs/ROADMAP.md`](docs/ROADMAP.md).
+
+- ✅ **Phase 0 — Scaffold**: layout, Pydantic settings loaders, backend catalog, CLI, Docker.
+- ⬜ Phase 1 — Loop · Phase 2 — Tools · Phase 3 — Guardrail engine · … (see roadmap)
+
+---
+
+## Development
+
+```bash
+python -m pytest -q          # run the test suite (offline, no keys)
+python -m ruff check .       # lint
+python -m black .            # format
+python docs/infographics/_generate.py   # regenerate infographics
+```

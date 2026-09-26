@@ -1,0 +1,44 @@
+# =============================================================================
+# AgentFortress :: HARNESS SETTINGS  (operator-editable, no code changes needed)
+# =============================================================================
+# This is the fortress's global configuration. It is loaded and validated by
+# harness/config.py (Pydantic) on startup; invalid config fails LOUDLY.
+# See the master brief section 6.1 for the contract.
+
+fortress:
+  name: "AgentFortress"
+  default_guardrail_profile: "default"   # applied if an FTE names no profile
+  require_scope_authorization: true      # global kill-switch for network actions
+
+# The LLM catalog. Operator-tunable. One OpenAI-SDK-compatible code path serves
+# all of these (OpenAI, Kimi/Moonshot, and self-hosted Ollama).
+backends:
+  ollama:
+    label: "Ollama (self-hosted)"
+    default_model: "llama3.1:8b"
+    # From inside a container use http://host.docker.internal:11434/v1 instead.
+    base_url: "http://localhost:11434/v1"
+    api_key_env: null                    # Ollama needs no API key
+
+  openai:
+    label: "OpenAI"
+    default_model: "gpt-4o-mini"
+    base_url: null                       # SDK default endpoint
+    api_key_env: "OPENAI_API_KEY"
+
+  kimi:
+    label: "Kimi / Moonshot"
+    default_model: "kimi-k2-0905-preview"
+    base_url: "https://api.moonshot.ai/v1"
+    api_key_env: "KIMI_API_KEY"
+    extra_body:
+      thinking:
+        type: "disabled"
+
+loop:
+  step_budget: 25            # max think->act->observe steps per session
+  delegation_depth_max: 3    # A2A cascade cap (prevents runaway delegation loops)
+
+observability:
+  audit_ledger: ".harness/audit/ledger.jsonl"   # append-only decision ledger
+  trace_dir: ".harness/traces"

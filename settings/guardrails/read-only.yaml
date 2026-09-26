@@ -1,0 +1,57 @@
+# Guardrail profile :: read-only
+# For passive/analysis FTEs (Recon, Vuln Analyst, Reporter, Pentest Lead).
+# No active network probing, no destructive tools, tight egress. Safe default
+# for anything that should observe and reason but not act on the outside world.
+name: "read-only"
+description: "Passive/analysis agents: read, reason, write artifacts. No active probing."
+
+input:
+  max_chars: 20000
+  prompt_injection_filters: true
+  strip_untrusted_instructions: true
+
+output:
+  redact_secrets: true
+  block_patterns: []
+
+tools:
+  mode: "allowlist"
+  allow: ["read", "write", "list", "http_get", "dns_lookup", "recall", "web_search", "delegate"]
+  deny: ["bash", "port_scan", "delete_dir"]   # deny wins over allow
+  per_tool_arg_validation: true
+
+execution:
+  sandbox_required: true              # if any code runs, it runs in the sandbox
+  shell_allowlist: []                 # no shell for read-only agents
+  shell_denylist: ["rm", "dd", "mkfs", "sudo", "mv"]
+  network_egress:
+    mode: "scope-only"
+    allow_domains: []
+
+identity:
+  inherit_host_credentials: false
+  scopes: ["target:read"]
+
+memory:
+  validate_sources: true
+  quarantine_untrusted: true
+
+collaboration:
+  sign_messages: true
+  max_delegation_depth: 3
+  allowed_peers_from_matrix_only: true
+
+autonomy:
+  human_approval_required_for:
+    - "scope_authorization"
+  behavioral_scope:
+    rate_limit_actions_per_min: 60
+    anomaly_action: "halt"
+    kill_switch: true
+
+resources:
+  max_tool_calls_per_turn: 25
+  max_cost_usd_per_session: 5.00
+
+audit:
+  log_all_decisions: true

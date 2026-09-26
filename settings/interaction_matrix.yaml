@@ -1,0 +1,17 @@
+# =============================================================================
+# AgentFortress :: A2A INTERACTION MATRIX  (operator-owned, default DENY)
+# =============================================================================
+# Declares which caller role may delegate to which callee roles. The A2A broker
+# (harness/a2a/) enforces this in code: any delegation NOT listed here is refused
+# and audit-logged. This is a fortress decision, never an agent decision.
+#
+# Format:  <caller_role>: [<callee_role>, ...]
+# An empty list means "may call no one". A role absent from this file may call
+# no one (default deny).
+
+Pentest Lead: ["Recon", "Scanner", "Enumerator", "Vuln Analyst", "Reporter"]
+Recon:        ["Scanner"]          # Recon may ask Scanner to confirm a live host
+Scanner:      ["Enumerator"]
+Enumerator:   ["Vuln Analyst"]
+Vuln Analyst: ["Reporter"]
+Reporter:     []                   # Reporter asks no one
