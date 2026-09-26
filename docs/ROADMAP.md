@@ -18,7 +18,7 @@ each phase.
 | **8** | **Component 6: Observability + Audit** — model/tool logs; traces; token/latency/cost metrics; append-only audit ledger; evals | ✅ done |
 | **9** | **The pentest crew** — Recon, Scanner, Enumerator, Vuln Analyst, Reporter, Pentest Lead from the template; wire the matrix | ✅ done |
 | **10** | **Enterprise UI** — FastAPI + React screens (dashboard, engagement view, guardrails, scope auth, findings, audit, import) | ✅ done |
-| 11 | **Import experience & docs** — `fte validate/import` CLI; `docs/SECURITY.md` risk→control table; final end-to-end demo | ⬜ next |
+| **11** | **Import experience & docs** — `fte validate/import` CLI; `docs/SECURITY.md` risk→control table; final end-to-end demo | ✅ done |
 
 ---
 
@@ -367,3 +367,39 @@ validate, dashboard). ruff-clean, black-clean.
   environment); `docker compose` builds it. The bundled static dashboard is the
   tested, always-available UI. The live `/session/*` endpoints need a configured,
   reachable backend and are not covered by the offline suite.
+
+---
+
+## Phase 11 — Import experience & docs (done)
+
+**Delivered**
+
+- CLI `agentfortress fte validate <folder>` (schema + fortress cross-check) and
+  `agentfortress fte import <folder> [--name --force]` (refuse-then-copy an
+  invalid manifest is never imported — ASI04).
+- `docs/SECURITY.md`: the full ASI01–ASI10 + LLM risk→control mapping table, each
+  control pointing at the module that enforces it.
+- `demo.py` + `agentfortress demo <domain>`: the final, offline end-to-end
+  engagement — human scope authorization → Lead orchestrates recon → scan →
+  enumerate → analyze → report — with findings persisted, a report written, and
+  every action audited. `ftes/_template/README.md` documents the import contract.
+
+**Definition of Done:** 116 tests pass (the full authorized engagement e2e + the
+import CLI). ruff-clean, black-clean, offline.
+
+---
+
+## Global Definition of Done — status
+
+- ✅ `git clone` + `docker compose up` brings up api + web (control-plane image
+  separate from the sandbox image).
+- ✅ All six components implemented, each with tests + an infographic.
+- ✅ Guardrail engine enforces every profile block; denied actions never execute
+  and are audit-logged; deny-list beats allow-list; fail-closed proven by tests.
+- ✅ A new AI FTE drops in by copying `ftes/_template/`, validated/imported via
+  CLI and UI, with zero changes to `harness/`.
+- ✅ The interaction matrix governs all delegation (default deny) with a
+  delegation-depth cap.
+- ✅ The pentest crew completes an authorized, scoped, human-approved
+  recon→scan→enum→analyze→report run, fully audited (`agentfortress demo`).
+- ✅ `docs/SECURITY.md` contains the risk→control mapping table.

@@ -53,6 +53,20 @@ agentfortress list            # list the AI FTEs discovered under ftes/
 
 agentfortress setup _template # pick & persist a backend for an FTE (wizard)
 agentfortress chat  _template # start a stateful session with that FTE
+
+agentfortress tools            # list the core tools
+agentfortress scope authorize example.com   # human-approve a target scope
+agentfortress fte validate ftes/_template   # validate a portable FTE folder
+agentfortress evals            # run the built-in guardrail red-team checks
+agentfortress audit            # view the immutable decision ledger
+agentfortress demo example.com # full offline recon→scan→enum→analyze→report demo
+```
+
+### Web UI
+
+```bash
+uvicorn api.main:app --reload      # http://localhost:8000 (bundled dashboard)
+# or the full React SPA: cd web && npm install && npm run dev
 ```
 
 ### Docker
@@ -107,7 +121,9 @@ Built incrementally, one component at a time. See [`docs/ROADMAP.md`](docs/ROADM
 - ✅ **Phase 8 — Component 6: Observability + Audit**: traces, metrics, immutable ledger, evals harness.
 - ✅ **Phase 9 — The pentest crew**: six portable FTEs (Lead, Recon, Scanner, Enumerator, Vuln Analyst, Reporter).
 - ✅ **Phase 10 — Enterprise UI**: FastAPI backend + React SPA (dashboard, guardrails, scope, audit, findings, import).
-- ⬜ Phase 11 — Import experience & docs
+- ✅ **Phase 11 — Import experience & docs**: `fte validate/import` CLI, `docs/SECURITY.md`, full `demo` engagement.
+
+**All 11 phases complete.** 116 tests pass, ruff-clean, black-formatted. See [`docs/SECURITY.md`](docs/SECURITY.md) and [`docs/ROADMAP.md`](docs/ROADMAP.md).
 
 ---
 

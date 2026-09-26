@@ -1,0 +1,34 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="922" viewBox="0 0 1000 922" font-family="system-ui, -apple-system, Segoe UI, sans-serif">
+<rect width="1000" height="922" rx="18" fill="#0f172a"/>
+<rect x="32" y="32" width="936" height="96" rx="12" fill="#1e293b"/>
+<text x="56" y="72" font-size="30" font-weight="700" fill="#e2e8f0">🏰 Phase 11 - Import experience &amp; docs</text>
+<text x="56" y="102" font-size="16" fill="#94a3b8">Drop-in agents, the risk-&gt;control map, and the full authorized demo.</text>
+<rect x="32" y="160" width="936" height="164" rx="12" fill="#1e293b"/>
+<rect x="32" y="160" width="6" height="164" rx="3" fill="#38bdf8"/>
+<text x="56" y="190" font-size="19" font-weight="700" fill="#38bdf8">Agent import (portable, validated)</text>
+<circle cx="62" cy="215" r="3" fill="#a78bfa"/><text x="76" y="220" font-size="15" fill="#e2e8f0">agentfortress fte validate &lt;folder&gt; - schema + fortress cross-check</text>
+<circle cx="62" cy="241" r="3" fill="#a78bfa"/><text x="76" y="246" font-size="15" fill="#e2e8f0">agentfortress fte import &lt;folder&gt; - refuse-then-copy into ftes/</text>
+<circle cx="62" cy="267" r="3" fill="#a78bfa"/><text x="76" y="272" font-size="15" fill="#e2e8f0">invalid manifests are refused (ASI04 supply chain)</text>
+<circle cx="62" cy="293" r="3" fill="#a78bfa"/><text x="76" y="298" font-size="15" fill="#e2e8f0">same validation in the UI: POST /api/ftes/validate</text>
+<rect x="32" y="344" width="936" height="138" rx="12" fill="#1e293b"/>
+<rect x="32" y="344" width="6" height="138" rx="3" fill="#38bdf8"/>
+<text x="56" y="374" font-size="19" font-weight="700" fill="#38bdf8">docs/SECURITY.md</text>
+<circle cx="62" cy="399" r="3" fill="#a78bfa"/><text x="76" y="404" font-size="15" fill="#e2e8f0">the full ASI01-ASI10 + LLM risk -&gt; control mapping table</text>
+<circle cx="62" cy="425" r="3" fill="#a78bfa"/><text x="76" y="430" font-size="15" fill="#e2e8f0">each control points at the module that enforces it</text>
+<circle cx="62" cy="451" r="3" fill="#a78bfa"/><text x="76" y="456" font-size="15" fill="#e2e8f0">grounded in OWASP / NIST AI RMF / ISO 42001 / MITRE ATLAS</text>
+<rect x="32" y="502" width="936" height="164" rx="12" fill="#1e293b"/>
+<rect x="32" y="502" width="6" height="164" rx="3" fill="#38bdf8"/>
+<text x="56" y="532" font-size="19" font-weight="700" fill="#38bdf8">Final end-to-end demo (offline)</text>
+<circle cx="62" cy="557" r="3" fill="#a78bfa"/><text x="76" y="562" font-size="15" fill="#e2e8f0">agentfortress demo &lt;domain&gt;</text>
+<circle cx="62" cy="583" r="3" fill="#a78bfa"/><text x="76" y="588" font-size="15" fill="#e2e8f0">human scope authorization -&gt; Lead orchestrates the crew</text>
+<circle cx="62" cy="609" r="3" fill="#a78bfa"/><text x="76" y="614" font-size="15" fill="#e2e8f0">recon -&gt; scan -&gt; enumerate -&gt; analyze -&gt; report</text>
+<circle cx="62" cy="635" r="3" fill="#a78bfa"/><text x="76" y="640" font-size="15" fill="#e2e8f0">findings persisted, report written, everything audited</text>
+<rect x="32" y="686" width="936" height="164" rx="12" fill="#1e293b"/>
+<rect x="32" y="686" width="6" height="164" rx="3" fill="#38bdf8"/>
+<text x="56" y="716" font-size="19" font-weight="700" fill="#38bdf8">Definition of Done (global)</text>
+<circle cx="62" cy="741" r="3" fill="#a78bfa"/><text x="76" y="746" font-size="15" fill="#e2e8f0">git clone + docker compose up brings up api + web</text>
+<circle cx="62" cy="767" r="3" fill="#a78bfa"/><text x="76" y="772" font-size="15" fill="#e2e8f0">all six components + guardrail engine, each tested</text>
+<circle cx="62" cy="793" r="3" fill="#a78bfa"/><text x="76" y="798" font-size="15" fill="#e2e8f0">a new FTE drops in with zero changes to harness/</text>
+<circle cx="62" cy="819" r="3" fill="#a78bfa"/><text x="76" y="824" font-size="15" fill="#e2e8f0">the matrix governs all delegation (default deny)</text>
+<text x="32" y="898" font-size="14" fill="#4ade80">Definition of Done: 116 tests pass - ruff clean - black clean - full authorized engagement, fully audited.</text>
+</svg>

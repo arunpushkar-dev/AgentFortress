@@ -331,6 +331,102 @@ def evals() -> None:
         raise typer.Exit(code=1)
 
 
+fte_app = typer.Typer(help="Validate and import portable AI FTE folders.")
+app.add_typer(fte_app, name="fte")
+
+
+@fte_app.command("validate")
+def fte_validate(
+    path: str = typer.Argument(..., help="Path to an FTE folder (with agent.yaml).")
+) -> None:
+    """Validate an FTE folder against the schema + this fortress's settings."""
+    from pathlib import Path
+
+    from harness.fte.manifest import ManifestError, load_manifest
+
+    settings = _load_or_die()
+    folder = Path(path)
+    try:
+        m = load_manifest(folder)
+    except ManifestError as exc:
+        console.print(Panel(str(exc), title="[red]Invalid FTE", border_style="red"))
+        raise typer.Exit(code=1) from exc
+
+    warnings = []
+    if m.guardrails.profile not in settings.guardrail_profiles:
+        warnings.append(f"guardrail profile '{m.guardrails.profile}' not defined in this fortress")
+    if m.backend.suggested not in settings.harness.backends:
+        warnings.append(f"suggested backend '{m.backend.suggested}' not in this fortress catalog")
+    body = f"role: {m.identity.role}\nprofile: {m.guardrails.profile}\ntools: {', '.join(m.tools.allow)}"
+    if warnings:
+        body += "\n\n[yellow]warnings:[/yellow]\n- " + "\n- ".join(warnings)
+    console.print(Panel(body, title="[green]Valid FTE", border_style="green"))
+
+
+@fte_app.command("import")
+def fte_import(
+    path: str = typer.Argument(..., help="Path to an FTE folder to import."),
+    name: str = typer.Option(None, "--name", help="Destination folder name under ftes/."),
+    force: bool = typer.Option(False, "--force", help="Overwrite if the destination exists."),
+) -> None:
+    """Validate an FTE folder and copy it into ftes/ (drop-in import)."""
+    import shutil
+    from pathlib import Path
+
+    from harness.config import REPO_ROOT
+    from harness.fte.manifest import ManifestError, load_manifest
+
+    _load_or_die()
+    src = Path(path)
+    try:
+        load_manifest(src)  # refuse to import an invalid manifest (ASI04)
+    except ManifestError as exc:
+        console.print(
+            Panel(str(exc), title="[red]Refusing import: invalid FTE", border_style="red")
+        )
+        raise typer.Exit(code=1) from exc
+
+    dest = REPO_ROOT / "ftes" / (name or src.name)
+    if dest.exists():
+        if not force:
+            console.print(f"[red]{dest} already exists. Use --force to overwrite.[/red]")
+            raise typer.Exit(code=1)
+        shutil.rmtree(dest)
+    shutil.copytree(src, dest)
+    console.print(f"[green]Imported[/green] {src} -> {dest}")
+
+
+@app.command()
+def demo(
+    domain: str = typer.Argument("example.com", help="In-scope domain for the authorized demo."),
+) -> None:
+    """Run the offline end-to-end pentest demo (recon->scan->enum->analyze->report)."""
+    from demo import run_pentest_demo
+
+    summary = run_pentest_demo(domain)
+    console.print(
+        Panel(
+            f"[bold]{summary['domain']}[/bold]\n{summary['final']}",
+            title="Engagement complete",
+            border_style="green",
+        )
+    )
+    chain = Table(title="Delegations (matrix-governed)")
+    chain.add_column("caller -> callee", style="cyan")
+    for d in summary["delegations"]:
+        chain.add_row(d)
+    console.print(chain)
+
+    fnd = Table(title="Findings")
+    fnd.add_column("severity", style="cyan")
+    fnd.add_column("title")
+    fnd.add_column("author")
+    for f in summary["findings"]:
+        fnd.add_row(f["severity"], f["title"], f["author"])
+    console.print(fnd)
+    console.print(f"Report: [green]{summary['report_path']}[/green]")
+
+
 scope_app = typer.Typer(help="Scope Authorization Gate (human approval for active operations).")
 app.add_typer(scope_app, name="scope")
 

@@ -610,6 +610,52 @@ def phase10() -> Path:
     )
 
 
+def phase11() -> Path:
+    return render_infographic(
+        slug="phase11_import_docs",
+        title="Phase 11 - Import experience & docs",
+        subtitle="Drop-in agents, the risk->control map, and the full authorized demo.",
+        sections=[
+            (
+                "Agent import (portable, validated)",
+                [
+                    "agentfortress fte validate <folder> - schema + fortress cross-check",
+                    "agentfortress fte import <folder> - refuse-then-copy into ftes/",
+                    "invalid manifests are refused (ASI04 supply chain)",
+                    "same validation in the UI: POST /api/ftes/validate",
+                ],
+            ),
+            (
+                "docs/SECURITY.md",
+                [
+                    "the full ASI01-ASI10 + LLM risk -> control mapping table",
+                    "each control points at the module that enforces it",
+                    "grounded in OWASP / NIST AI RMF / ISO 42001 / MITRE ATLAS",
+                ],
+            ),
+            (
+                "Final end-to-end demo (offline)",
+                [
+                    "agentfortress demo <domain>",
+                    "human scope authorization -> Lead orchestrates the crew",
+                    "recon -> scan -> enumerate -> analyze -> report",
+                    "findings persisted, report written, everything audited",
+                ],
+            ),
+            (
+                "Definition of Done (global)",
+                [
+                    "git clone + docker compose up brings up api + web",
+                    "all six components + guardrail engine, each tested",
+                    "a new FTE drops in with zero changes to harness/",
+                    "the matrix governs all delegation (default deny)",
+                ],
+            ),
+        ],
+        footer="Definition of Done: 116 tests pass - ruff clean - black clean - full authorized engagement, fully audited.",
+    )
+
+
 PHASES = {
     "phase0": phase0,
     "phase1": phase1,
@@ -622,6 +668,7 @@ PHASES = {
     "phase8": phase8,
     "phase9": phase9,
     "phase10": phase10,
+    "phase11": phase11,
 }
 
 
