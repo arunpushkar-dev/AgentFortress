@@ -61,21 +61,25 @@ export default function App() {
           ))}
         </div>
         <div className="border-t border-[#e6e6ea] p-2">
-          {FORTRESS.map(([name, ic]) => (
-            <div key={name} onClick={() => { setView(name); setSel(null); }}
-              className={`flex gap-2.5 items-center px-3 py-2 rounded-[10px] cursor-pointer text-[13px] ${view === name ? "bg-[#e7e7fb]" : "hover:bg-[#ececf1]"}`}>
-              <span className="w-[22px] text-center">{ic}</span> {name}
-            </div>
-          ))}
           <div className="flex gap-2.5 items-center px-3 py-2 text-[#8a8a90]">
             <span className="w-[26px] h-[26px] rounded-full bg-[#6c5cf0] text-white flex items-center justify-center text-xs font-bold">OP</span> Operator
           </div>
         </div>
       </aside>
 
-      {/* main panel */}
+      {/* main panel: fortress nav on the RIGHT panel, then chat / fortress view */}
       <main className="flex-1 flex flex-col min-w-0">
-        {view === "agent" && agent ? <Chat fte={agent} onChangeIcon={() => setPicker(agent)} /> : <FortressView name={view} />}
+        <div className="flex gap-1.5 overflow-x-auto px-4 py-2.5 border-b border-[#e6e6ea] bg-[#fbfbfd]">
+          {FORTRESS.map(([name, ic]) => (
+            <button key={name} onClick={() => setView(name)}
+              className={`whitespace-nowrap border rounded-full px-3.5 py-1.5 text-[13px] flex gap-1.5 items-center ${view === name ? "bg-[#6c5cf0] text-white border-[#6c5cf0]" : "bg-white border-[#e6e6ea] hover:bg-[#ececf1]"}`}>
+              <span>{ic}</span> {name}
+            </button>
+          ))}
+        </div>
+        <div className="flex-1 flex flex-col min-h-0">
+          {view === "agent" && agent ? <Chat fte={agent} onChangeIcon={() => setPicker(agent)} /> : <FortressView name={view} />}
+        </div>
       </main>
 
       {picker && <IconPicker fte={picker} icons={icons} onPick={chooseIcon} onClose={() => setPicker(null)} />}
