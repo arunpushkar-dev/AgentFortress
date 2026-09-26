@@ -153,7 +153,53 @@ def phase0() -> Path:
     )
 
 
-PHASES = {"phase0": phase0}
+def phase1() -> Path:
+    return render_infographic(
+        slug="phase1_loop",
+        title="Phase 1 - Component 1: Loop",
+        subtitle="Turning a stateless model into a stateful agent (bare loop) + the FTE runtime.",
+        sections=[
+            (
+                "Provider-agnostic LLM client (one path for all)",
+                [
+                    "LLMClient protocol: chat(messages) -> LLMResponse",
+                    "OpenAICompatibleClient serves OpenAI / Kimi / Ollama alike",
+                    "ScriptedLLMClient: deterministic, offline, records every call",
+                    "fails closed when a required API key is missing (no network hit)",
+                ],
+            ),
+            (
+                "AI FTE runtime (portable folders -> typed objects)",
+                [
+                    "manifest.py: full agent.yaml schema (brief 6.2), apiVersion/kind gate",
+                    "registry.py: discover ftes/, validate profile + backend, unique roles",
+                    "state.py: per-FTE backend choice persisted OUTSIDE the portable folder",
+                    "resolve_backend: persisted wizard choice wins over the suggestion",
+                ],
+            ),
+            (
+                "The bare stateful loop",
+                [
+                    "system message = injected intent + system_prompt.md (+ static files)",
+                    "every turn replays the FULL history -> the agent is stateful",
+                    "step budget caps model calls per session (LLM10, bounded consumption)",
+                    "Phase 2 rebuilds this as ReAct think->act->observe with tools",
+                ],
+            ),
+            (
+                "CLI (Typer + Rich)",
+                [
+                    "setup <fte> - backend wizard, persists to .harness/fte_state/",
+                    "chat <fte>  - interactive stateful session (requires setup first)",
+                    "list        - now registry-backed: shows resolved backend per FTE",
+                ],
+            ),
+        ],
+        footer="Definition of Done: 37 tests pass - ruff clean - black clean - full history replay proven offline.",
+    )
+
+
+PHASES = {"phase0": phase0, "phase1": phase1}
 
 
 def main(argv: list[str]) -> None:

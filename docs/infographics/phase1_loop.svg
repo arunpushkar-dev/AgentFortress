@@ -1,0 +1,34 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="922" viewBox="0 0 1000 922" font-family="system-ui, -apple-system, Segoe UI, sans-serif">
+<rect width="1000" height="922" rx="18" fill="#0f172a"/>
+<rect x="32" y="32" width="936" height="96" rx="12" fill="#1e293b"/>
+<text x="56" y="72" font-size="30" font-weight="700" fill="#e2e8f0">🏰 Phase 1 - Component 1: Loop</text>
+<text x="56" y="102" font-size="16" fill="#94a3b8">Turning a stateless model into a stateful agent (bare loop) + the FTE runtime.</text>
+<rect x="32" y="160" width="936" height="164" rx="12" fill="#1e293b"/>
+<rect x="32" y="160" width="6" height="164" rx="3" fill="#38bdf8"/>
+<text x="56" y="190" font-size="19" font-weight="700" fill="#38bdf8">Provider-agnostic LLM client (one path for all)</text>
+<circle cx="62" cy="215" r="3" fill="#a78bfa"/><text x="76" y="220" font-size="15" fill="#e2e8f0">LLMClient protocol: chat(messages) -&gt; LLMResponse</text>
+<circle cx="62" cy="241" r="3" fill="#a78bfa"/><text x="76" y="246" font-size="15" fill="#e2e8f0">OpenAICompatibleClient serves OpenAI / Kimi / Ollama alike</text>
+<circle cx="62" cy="267" r="3" fill="#a78bfa"/><text x="76" y="272" font-size="15" fill="#e2e8f0">ScriptedLLMClient: deterministic, offline, records every call</text>
+<circle cx="62" cy="293" r="3" fill="#a78bfa"/><text x="76" y="298" font-size="15" fill="#e2e8f0">fails closed when a required API key is missing (no network hit)</text>
+<rect x="32" y="344" width="936" height="164" rx="12" fill="#1e293b"/>
+<rect x="32" y="344" width="6" height="164" rx="3" fill="#38bdf8"/>
+<text x="56" y="374" font-size="19" font-weight="700" fill="#38bdf8">AI FTE runtime (portable folders -&gt; typed objects)</text>
+<circle cx="62" cy="399" r="3" fill="#a78bfa"/><text x="76" y="404" font-size="15" fill="#e2e8f0">manifest.py: full agent.yaml schema (brief 6.2), apiVersion/kind gate</text>
+<circle cx="62" cy="425" r="3" fill="#a78bfa"/><text x="76" y="430" font-size="15" fill="#e2e8f0">registry.py: discover ftes/, validate profile + backend, unique roles</text>
+<circle cx="62" cy="451" r="3" fill="#a78bfa"/><text x="76" y="456" font-size="15" fill="#e2e8f0">state.py: per-FTE backend choice persisted OUTSIDE the portable folder</text>
+<circle cx="62" cy="477" r="3" fill="#a78bfa"/><text x="76" y="482" font-size="15" fill="#e2e8f0">resolve_backend: persisted wizard choice wins over the suggestion</text>
+<rect x="32" y="528" width="936" height="164" rx="12" fill="#1e293b"/>
+<rect x="32" y="528" width="6" height="164" rx="3" fill="#38bdf8"/>
+<text x="56" y="558" font-size="19" font-weight="700" fill="#38bdf8">The bare stateful loop</text>
+<circle cx="62" cy="583" r="3" fill="#a78bfa"/><text x="76" y="588" font-size="15" fill="#e2e8f0">system message = injected intent + system_prompt.md (+ static files)</text>
+<circle cx="62" cy="609" r="3" fill="#a78bfa"/><text x="76" y="614" font-size="15" fill="#e2e8f0">every turn replays the FULL history -&gt; the agent is stateful</text>
+<circle cx="62" cy="635" r="3" fill="#a78bfa"/><text x="76" y="640" font-size="15" fill="#e2e8f0">step budget caps model calls per session (LLM10, bounded consumption)</text>
+<circle cx="62" cy="661" r="3" fill="#a78bfa"/><text x="76" y="666" font-size="15" fill="#e2e8f0">Phase 2 rebuilds this as ReAct think-&gt;act-&gt;observe with tools</text>
+<rect x="32" y="712" width="936" height="138" rx="12" fill="#1e293b"/>
+<rect x="32" y="712" width="6" height="138" rx="3" fill="#38bdf8"/>
+<text x="56" y="742" font-size="19" font-weight="700" fill="#38bdf8">CLI (Typer + Rich)</text>
+<circle cx="62" cy="767" r="3" fill="#a78bfa"/><text x="76" y="772" font-size="15" fill="#e2e8f0">setup &lt;fte&gt; - backend wizard, persists to .harness/fte_state/</text>
+<circle cx="62" cy="793" r="3" fill="#a78bfa"/><text x="76" y="798" font-size="15" fill="#e2e8f0">chat &lt;fte&gt;  - interactive stateful session (requires setup first)</text>
+<circle cx="62" cy="819" r="3" fill="#a78bfa"/><text x="76" y="824" font-size="15" fill="#e2e8f0">list        - now registry-backed: shows resolved backend per FTE</text>
+<text x="32" y="898" font-size="14" fill="#4ade80">Definition of Done: 37 tests pass - ruff clean - black clean - full history replay proven offline.</text>
+</svg>

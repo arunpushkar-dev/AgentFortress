@@ -50,6 +50,9 @@ cp .env.example .env          # fill in keys only for the backends you use
 agentfortress configure       # validate & display the whole fortress config
 agentfortress backends        # show the LLM backend catalog
 agentfortress list            # list the AI FTEs discovered under ftes/
+
+agentfortress setup _template # pick & persist a backend for an FTE (wizard)
+agentfortress chat  _template # start a stateful session with that FTE
 ```
 
 ### Docker
@@ -94,7 +97,8 @@ no host pollution.
 Built incrementally, one component at a time. See [`docs/ROADMAP.md`](docs/ROADMAP.md).
 
 - ✅ **Phase 0 — Scaffold**: layout, Pydantic settings loaders, backend catalog, CLI, Docker.
-- ⬜ Phase 1 — Loop · Phase 2 — Tools · Phase 3 — Guardrail engine · … (see roadmap)
+- ✅ **Phase 1 — Component 1: Loop**: provider-agnostic LLM client, FTE manifest loader + registry, per-FTE backend wizard, bare stateful loop.
+- ⬜ Phase 2 — Tools · Phase 3 — Guardrail engine · Phase 4 — Context · … (see roadmap)
 
 ---
 

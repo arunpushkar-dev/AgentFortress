@@ -45,7 +45,36 @@ def test_chat_unknown_fte_fails_closed():
     assert result.exit_code == 1
 
 
-def test_chat_known_fte_resolves():
-    result = runner.invoke(app, ["chat", "_template"])
+# --- Phase 1: setup wizard + registry-backed list --------------------------- #
+
+
+def test_setup_persists_backend_choice(monkeypatch, tmp_path):
+    monkeypatch.setenv("AGENTFORTRESS_STATE_DIR", str(tmp_path))
+    result = runner.invoke(
+        app, ["setup", "_template", "--backend", "ollama", "--model", "llama3.1:8b"]
+    )
     assert result.exit_code == 0
-    assert "Phase 1" in result.stdout
+    assert "Setup complete" in result.stdout
+    assert (tmp_path / "_template.json").exists()
+
+
+def test_setup_rejects_unknown_backend(monkeypatch, tmp_path):
+    monkeypatch.setenv("AGENTFORTRESS_STATE_DIR", str(tmp_path))
+    result = runner.invoke(app, ["setup", "_template", "--backend", "nope"])
+    assert result.exit_code == 1
+    assert "Unknown backend" in result.stdout
+
+
+def test_list_shows_configured_backend(monkeypatch, tmp_path):
+    monkeypatch.setenv("AGENTFORTRESS_STATE_DIR", str(tmp_path))
+    runner.invoke(app, ["setup", "_template", "--backend", "ollama", "--model", "m1"])
+    result = runner.invoke(app, ["list"])
+    assert result.exit_code == 0
+    assert "ollama:m1" in result.stdout
+
+
+def test_chat_requires_setup(monkeypatch, tmp_path):
+    monkeypatch.setenv("AGENTFORTRESS_STATE_DIR", str(tmp_path))  # empty -> not configured
+    result = runner.invoke(app, ["chat", "_template"])
+    assert result.exit_code == 1
+    assert "setup" in result.stdout

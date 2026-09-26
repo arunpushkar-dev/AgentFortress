@@ -8,8 +8,8 @@ each phase.
 | Phase | Focus | Status |
 |-------|-------|--------|
 | **0** | **Scaffold** — repo layout, Pydantic settings loaders, backend catalog, Dockerfile + compose, CLI (`list`, `backends`, `chat`, `configure`) | ✅ done |
-| 1 | **Component 1: Loop** — provider-agnostic LLM client; AI FTE manifest loader + registry; per-FTE backend wizard (persisted); bare stateful loop | ⬜ next |
-| 2 | **Component 2: Tools** — `@tool` registry + auto-schema; core tools; loop → ReAct with step budget; per-FTE tool grants | ⬜ |
+| **1** | **Component 1: Loop** — provider-agnostic LLM client; AI FTE manifest loader + registry; per-FTE backend wizard (persisted); bare stateful loop | ✅ done |
+| 2 | **Component 2: Tools** — `@tool` registry + auto-schema; core tools; loop → ReAct with step budget; per-FTE tool grants | ⬜ next |
 | 3 | **Guardrail engine (foundation)** — profile schema + loader + `engine.evaluate(action, profile)`; tool-call checks; denied tool never runs and is audit-logged | ⬜ |
 | 4 | **Component 3: Context** — context builder (prompt layers + history + tool results + intent); history strategy; input guardrails (injection filter, untrusted-instruction stripping) | ⬜ |
 | 5 | **Component 4: Environment** — disposable Docker sandbox, scoped bind-mount, orphan cleanup; execution guardrails; **Scope Authorization Gate** | ⬜ |
@@ -52,3 +52,42 @@ each phase.
 - Guardrail profiles load through a permissive Phase-0 stub model; the full,
   block-by-block enforced schema is Phase 3 (kept separate on purpose so the
   engine owns enforcement).
+
+---
+
+## Phase 1 — Component 1: Loop (done)
+
+**Delivered**
+
+- **Provider-agnostic LLM layer** (`harness/llm/`): an `LLMClient` protocol with a
+  single `chat(messages)` method; `OpenAICompatibleClient` that serves OpenAI,
+  Kimi/Moonshot and Ollama through one code path (base URL, key env, and
+  `extra_body` all come from the backend catalog); a `ScriptedLLMClient` for
+  deterministic offline runs that records every batch of messages it is sent.
+  Live clients **fail closed** when a required API key is absent — no network hit.
+- **AI FTE runtime** (`harness/fte/`): `manifest.py` (the full `agent.yaml`
+  schema from brief §6.2, with an `apiVersion`/`kind` gate — ASI04); `registry.py`
+  which discovers `ftes/*/agent.yaml`, validates each manifest's guardrail
+  profile and suggested backend against the settings, and enforces unique roles;
+  `state.py` which persists the per-FTE backend choice to
+  `.harness/fte_state/<folder>.json` — deliberately **outside** the portable
+  agent folder so it stays drop-in clean.
+- **Bare stateful loop** (`harness/loop/`): builds the system message from the
+  injected intent + `system_prompt.md` (+ static files), replays the full history
+  every turn, and caps model calls with the fortress step budget (LLM10).
+- **CLI**: `setup <fte>` (backend wizard, persisted; non-interactive with
+  `--backend/--model`), a real interactive `chat <fte>` session, and a
+  registry-backed `list` that shows each FTE's resolved backend.
+
+**Definition of Done:** 37 tests pass (incl. the DoD test proving full history is
+replayed across turns), ruff-clean, black-formatted, fully offline.
+
+**Assumptions flagged**
+
+- Context assembly is intentionally minimal here (intent + prompt + static
+  files). The real context builder and pluggable history strategy are Phase 4.
+- The loop is single-model-call-per-turn; tools and the ReAct think→act→observe
+  cycle arrive in Phase 2, and the step budget will then govern reasoning steps.
+- The interactive `chat` network path (talking to a live Ollama/OpenAI/Kimi) is
+  not covered by automated tests, which stay offline; the loop itself is proven
+  against `ScriptedLLMClient`.

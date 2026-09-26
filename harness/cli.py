@@ -1,28 +1,29 @@
 """AgentFortress :: command-line interface.
 
-Phase 0 delivers four commands so operators can inspect the fortress before any
-agent runs:
+Commands:
+    agentfortress backends            - show the LLM backend catalog + key availability
+    agentfortress list                - list the AI FTEs discovered under ftes/
+    agentfortress configure           - validate & display the full settings bundle
+    agentfortress setup <fte>         - per-FTE backend wizard (persisted)  [Phase 1]
+    agentfortress chat  <fte>         - interactive stateful session with an FTE [Phase 1]
 
-    agentfortress backends    - show the LLM backend catalog + key availability
-    agentfortress list        - list the AI FTEs discovered under ftes/
-    agentfortress configure   - validate & display the full settings bundle
-    agentfortress chat        - (stub) interactive agent loop; lands in Phase 1
-
-Later phases enrich ``list``/``chat`` (the FTE registry in Phase 1, the ReAct
-loop in Phase 2). Everything is wired through :func:`harness.config.load_settings`
-so a broken config fails loudly with a friendly message rather than a traceback.
+Everything is wired through :func:`harness.config.load_settings`, so a broken
+config fails loudly with a friendly message rather than a traceback.
 """
 
 from __future__ import annotations
 
 import typer
-import yaml
 from rich.console import Console
 from rich.panel import Panel
 from rich.table import Table
 
 from harness import __version__
-from harness.config import REPO_ROOT, ConfigError, load_settings
+from harness.config import ConfigError, Settings, load_settings
+from harness.fte.registry import FTE, FTERegistry
+from harness.fte.state import FTEState, save_fte_state
+from harness.llm import LLMError, OpenAICompatibleClient
+from harness.loop import build_session
 
 app = typer.Typer(
     add_completion=False,
@@ -31,15 +32,29 @@ app = typer.Typer(
 )
 console = Console()
 
-FTES_DIR = REPO_ROOT / "ftes"
 
-
-def _load_or_die():
+def _load_or_die() -> Settings:
     """Load settings, or print a friendly error and exit non-zero (fail-closed)."""
     try:
         return load_settings()
     except ConfigError as exc:
         console.print(Panel(str(exc), title="[red]Configuration error", border_style="red"))
+        raise typer.Exit(code=1) from exc
+
+
+def _registry_or_die(settings: Settings) -> FTERegistry:
+    try:
+        return FTERegistry.discover(settings)
+    except Exception as exc:  # noqa: BLE001 - present any discovery error friendly
+        console.print(Panel(str(exc), title="[red]FTE discovery error", border_style="red"))
+        raise typer.Exit(code=1) from exc
+
+
+def _fte_or_die(registry: FTERegistry, folder: str) -> FTE:
+    try:
+        return registry.get(folder)
+    except Exception as exc:  # noqa: BLE001
+        console.print(f"[red]{exc}[/red]")
         raise typer.Exit(code=1) from exc
 
 
@@ -55,7 +70,6 @@ def _main(
     if version:
         console.print(f"AgentFortress {__version__}")
         raise typer.Exit()
-    # No subcommand and no flag -> show help (keeps `no_args_is_help` behaviour).
     if ctx.invoked_subcommand is None:
         console.print(ctx.get_help())
         raise typer.Exit()
@@ -86,50 +100,43 @@ def backends() -> None:
 
 @app.command(name="list")
 def list_ftes() -> None:
-    """List the AI FTEs discovered under ftes/ (light scan; full registry in Phase 1)."""
-    settings = _load_or_die()  # ensures the fortress config is valid first
+    """List the AI FTEs discovered under ftes/ (validated against the settings)."""
+    settings = _load_or_die()
+    registry = _registry_or_die(settings)
     table = Table(title="AI FTEs (ftes/)")
     table.add_column("folder", style="cyan", no_wrap=True)
     table.add_column("icon")
     table.add_column("role")
+    table.add_column("backend")
     table.add_column("guardrail profile")
-    table.add_column("description")
+    table.add_column("callable?")
 
-    found = False
-    for manifest in sorted(FTES_DIR.glob("*/agent.yaml")):
-        found = True
-        folder = manifest.parent.name
-        try:
-            raw = yaml.safe_load(manifest.read_text(encoding="utf-8")) or {}
-        except yaml.YAMLError:
-            table.add_row(folder, "?", "[red]invalid agent.yaml[/red]", "", "")
-            continue
-        identity = raw.get("identity", {}) or {}
-        guardrails = raw.get("guardrails", {}) or {}
-        profile = guardrails.get("profile", settings.harness.fortress.default_guardrail_profile)
-        table.add_row(
-            folder,
-            str(identity.get("icon", "")),
-            str(identity.get("role", "(unnamed)")),
-            str(profile),
-            str(identity.get("description", "")),
-        )
-
-    if not found:
+    if len(registry) == 0:
         console.print(
             "[yellow]No FTEs found under ftes/. Copy ftes/_template/ to add one.[/yellow]"
         )
         return
+
+    for fte in registry.all():
+        state = fte.persisted_state()
+        if state is not None:
+            backend_cell = f"{state.backend}:{state.model}"
+        else:
+            backend_cell = f"[dim](suggested {fte.manifest.backend.suggested}, not set)[/dim]"
+        table.add_row(
+            fte.folder_name,
+            fte.icon,
+            fte.role,
+            backend_cell,
+            fte.guardrail_profile,
+            _yes_no(fte.manifest.collaboration.callable_by_peers),
+        )
     console.print(table)
 
 
 @app.command()
 def configure() -> None:
-    """Validate and display the full settings bundle (a config 'doctor').
-
-    The per-FTE backend setup wizard arrives in Phase 1; for now this proves the
-    whole configuration loads, validates, and cross-references correctly.
-    """
+    """Validate and display the full settings bundle (a config 'doctor')."""
     settings = _load_or_die()
     f = settings.harness.fortress
     console.print(
@@ -163,28 +170,102 @@ def configure() -> None:
 
 
 @app.command()
+def setup(
+    fte: str = typer.Argument(..., help="FTE folder name under ftes/ to configure."),
+    backend: str | None = typer.Option(
+        None, "--backend", "-b", help="Backend id from the catalog."
+    ),
+    model: str | None = typer.Option(
+        None, "--model", "-m", help="Model name (defaults to the backend default)."
+    ),
+) -> None:
+    """Per-FTE backend wizard. Persists the choice to .harness/fte_state/<fte>.json.
+
+    Non-interactive if --backend is given; otherwise it prompts, showing the
+    catalog and the FTE's suggested backend as the default.
+    """
+    settings = _load_or_die()
+    registry = _registry_or_die(settings)
+    target = _fte_or_die(registry, fte)
+
+    catalog = settings.harness.backends
+    suggested = target.manifest.backend.suggested
+
+    if backend is None:
+        # Interactive path: show options and default to the manifest's suggestion.
+        console.print(f"Configuring [cyan]{target.icon} {target.role}[/cyan] ({fte}).")
+        console.print(f"Available backends: {', '.join(catalog)}")
+        backend = typer.prompt("Backend", default=suggested)
+
+    if backend not in catalog:
+        console.print(
+            f"[red]Unknown backend '{backend}'. Choose one of: {', '.join(catalog)}[/red]"
+        )
+        raise typer.Exit(code=1)
+
+    default_model = catalog[backend].default_model
+    if model is None:
+        model = typer.prompt("Model", default=default_model)
+
+    path = save_fte_state(fte, FTEState(backend=backend, model=model))
+    console.print(
+        Panel(
+            f"[cyan]{target.icon} {target.role}[/cyan] will use backend "
+            f"[bold]{backend}[/bold] with model [bold]{model}[/bold].\n"
+            f"Saved to {path}",
+            title="Setup complete",
+            border_style="green",
+        )
+    )
+
+
+@app.command()
 def chat(
     fte: str = typer.Argument(..., help="FTE folder name under ftes/ to talk to."),
 ) -> None:
-    """(Phase 1) Start an interactive session with an AI FTE.
-
-    Phase 0 only validates that the target FTE and its backend can be resolved;
-    the actual think->act->observe loop is delivered in Phase 1/2.
-    """
+    """Start an interactive, stateful session with an AI FTE (bare loop, Phase 1)."""
     settings = _load_or_die()
-    manifest = FTES_DIR / fte / "agent.yaml"
-    if not manifest.exists():
-        console.print(f"[red]No FTE named '{fte}' (expected {manifest}).[/red]")
+    registry = _registry_or_die(settings)
+    target = _fte_or_die(registry, fte)
+
+    if not target.is_configured():
+        console.print(
+            f"[yellow]'{fte}' has no backend configured. Run "
+            f"[bold]agentfortress setup {fte}[/bold] first.[/yellow]"
+        )
         raise typer.Exit(code=1)
+
+    backend_name, model = target.resolve_backend(settings)
+    client = OpenAICompatibleClient(settings.harness.backend(backend_name), model=model)
+    session = build_session(target, client, settings)
+
     console.print(
         Panel(
-            f"FTE '[cyan]{fte}[/cyan]' resolved. Fortress '[bold]"
-            f"{settings.harness.fortress.name}[/bold]' is configured.\n\n"
-            "[yellow]The interactive agent loop is delivered in Phase 1.[/yellow]",
-            title="chat (Phase 0 stub)",
-            border_style="yellow",
+            f"[cyan]{target.icon} {target.role}[/cyan] via [bold]{backend_name}:{model}[/bold]\n"
+            f"[dim]{target.intent}[/dim]\n\n"
+            "Type your message. Use /exit to quit.",
+            title=f"chat - {settings.harness.fortress.name}",
+            border_style="cyan",
         )
     )
+
+    while True:
+        try:
+            user_input = console.input("[bold green]you>[/bold green] ").strip()
+        except (EOFError, KeyboardInterrupt):
+            console.print("\n[dim]session ended[/dim]")
+            break
+        if not user_input:
+            continue
+        if user_input in {"/exit", "/quit"}:
+            console.print("[dim]session ended[/dim]")
+            break
+        try:
+            reply = session.send(user_input)
+        except LLMError as exc:
+            console.print(Panel(str(exc), title="[red]LLM error", border_style="red"))
+            continue
+        console.print(f"[bold cyan]{target.icon} {target.role}>[/bold cyan] {reply}")
 
 
 if __name__ == "__main__":  # pragma: no cover
