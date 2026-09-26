@@ -19,6 +19,9 @@ from harness.fte.registry import FTE
 from harness.guardrails import GuardrailEngine, GuardrailProfile, SessionGuard
 from harness.llm.base import LLMClient
 from harness.loop.react import ReActAgent
+from harness.memory.findings import FindingsStore
+from harness.memory.manager import MemoryManager
+from harness.memory.vector import VectorStore
 from harness.observability.audit import AuditLedger
 from harness.tools import GLOBAL_REGISTRY
 from harness.tools.base import ToolContext
@@ -35,11 +38,16 @@ class RunnableAgent:
     engine: GuardrailEngine
     profile: GuardrailProfile
     ctx: ToolContext
+    memory: MemoryManager | None = None
 
     def run(self, task: str):
         # Fresh per-turn counters each task (rate/consumption caps are per turn).
         self.guard.tool_calls_this_turn = 0
         return self.agent.run(task)
+
+    def consolidate(self) -> int:
+        """Harness-owned memory write trigger (end-of-session consolidation)."""
+        return self.memory.consolidate() if self.memory else 0
 
 
 def build_agent(
@@ -53,6 +61,8 @@ def build_agent(
     history: HistoryStrategy | None = None,
     knowledge: list[str] | None = None,
     sandbox=None,
+    memory: MemoryManager | None = None,
+    web_search=None,
 ) -> RunnableAgent:
     """Assemble a guarded ReAct agent for an FTE using its guardrail profile.
 
@@ -67,8 +77,22 @@ def build_agent(
     guard = SessionGuard(engine, profile, fte.manifest.tools.allow, actor=fte.role)
 
     ctx = ToolContext(workspace=workspace)
+    ctx.extras["role"] = fte.role
     if sandbox is not None:
         ctx.extras["sandbox"] = sandbox.bind(workspace)
+
+    # Long-term memory: the harness owns the writer (ASI06). Auto-provision one
+    # when the FTE declares long_term memory and the caller didn't supply it.
+    if memory is None and fte.manifest.memory.long_term:
+        memory = MemoryManager(
+            FindingsStore(workspace / ".memory" / "findings.jsonl"),
+            VectorStore(),
+            profile.memory,
+        )
+    if memory is not None:
+        ctx.extras["memory"] = memory
+    if web_search is not None:
+        ctx.extras["web_search"] = web_search
     base_prompt = build_system_content(fte, knowledge=knowledge)
 
     # Sanitise untrusted tool output when the profile asks for it (ASI01/LLM01).
@@ -92,4 +116,6 @@ def build_agent(
         context=ContextBuilder(history=history or FullHistory()),
         observation_filter=obs_filter,
     )
-    return RunnableAgent(fte=fte, agent=agent, guard=guard, engine=engine, profile=profile, ctx=ctx)
+    return RunnableAgent(
+        fte=fte, agent=agent, guard=guard, engine=engine, profile=profile, ctx=ctx, memory=memory
+    )

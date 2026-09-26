@@ -20,6 +20,7 @@ from harness.guardrails.checks import (
     autonomy_check,
     execution_check,
     input_check,
+    memory_check,
     resources_check,
     tools_check,
 )
@@ -41,6 +42,7 @@ DEFAULT_CHECKS: list[Check] = [
     input_check.check,
     execution_check.check,
     autonomy_check.check,
+    memory_check.check,
 ]
 
 

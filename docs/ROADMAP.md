@@ -13,8 +13,8 @@ each phase.
 | **3** | **Guardrail engine (foundation)** — profile schema + loader + `engine.evaluate(action, profile)`; tool-call checks; denied tool never runs and is audit-logged | ✅ done |
 | **4** | **Component 3: Context** — context builder (prompt layers + history + tool results + intent); history strategy; input guardrails (injection filter, untrusted-instruction stripping) | ✅ done |
 | **5** | **Component 4: Environment** — disposable Docker sandbox, scoped bind-mount, orphan cleanup; execution guardrails; **Scope Authorization Gate** | ✅ done |
-| 6 | **Component 5: Memory** — short-term session + long-term findings store; RAG with source validation; web search; memory guardrails (ASI06) | ⬜ next |
-| 7 | **A2A collaboration** — Agent Card registry; `delegate` tool; interaction-matrix enforcement; signed messages; delegation-depth cap | ⬜ |
+| **6** | **Component 5: Memory** — short-term session + long-term findings store; RAG with source validation; web search; memory guardrails (ASI06) | ✅ done |
+| 7 | **A2A collaboration** — Agent Card registry; `delegate` tool; interaction-matrix enforcement; signed messages; delegation-depth cap | ⬜ next |
 | 8 | **Component 6: Observability + Audit** — model/tool logs; traces; token/latency/cost metrics; append-only audit ledger; evals | ⬜ |
 | 9 | **The pentest crew** — Recon, Scanner, Enumerator, Vuln Analyst, Reporter, Pentest Lead from the template; wire the matrix | ⬜ |
 | 10 | **Enterprise UI** — FastAPI + React screens (dashboard, engagement view, guardrails, scope auth, findings, audit, import) | ⬜ |
@@ -216,3 +216,35 @@ gate). ruff-clean, black-clean, offline.
   and `Dockerfile.sandbox` are exercised manually. Per-domain egress restriction
   is enforced at the tool layer + scope gate; container networking is off by
   default (deny) and on for scope-only/allowlist.
+
+---
+
+## Phase 6 — Component 5: Memory (done)
+
+**Delivered**
+
+- `harness/memory/embeddings.py`: a deterministic, dependency-free hashing
+  embedding + cosine (swappable for a real model in one line).
+- `harness/memory/vector.py`: an in-process `VectorStore` where every entry has
+  a `source` and `trusted` flag; retrieval excludes untrusted (quarantined)
+  content by default (ASI06).
+- `harness/memory/findings.py`: `FindingsStore`, an append-only JSONL of
+  structured findings per engagement.
+- `harness/memory/manager.py`: `MemoryManager` — the harness-owned writer.
+  `remember` (trusted synthesis, sanitised), `ingest` (external content under the
+  memory policy: quarantine or refuse), `recall`, and a `consolidate` write
+  trigger.
+- Tools `recall`, `remember`, `web_search` (results ingested as UNTRUSTED).
+- `harness/guardrails/checks/memory_check.py` (ASI06) added to the engine.
+- `runtime.build_agent` auto-provisions memory when an FTE declares `long_term`.
+
+**Definition of Done:** 85 tests pass (remember→recall round-trip, untrusted web
+results quarantined, memory policy enforced). ruff-clean, black-clean, offline.
+
+**Assumptions flagged**
+
+- The embedding is a hashing bag-of-words (offline, deterministic); a production
+  deployment injects a real embedding model via `VectorStore(embed_fn=...)`.
+- `web_search` uses a pluggable provider from `ctx.extras`; there is no default
+  network searcher (tests inject a fake), so the tool fails closed when none is
+  configured.

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 # Importing core registers the core tools into GLOBAL_REGISTRY as a side effect.
 from harness.tools import core as _core  # noqa: E402,F401
+from harness.tools import memory_tools as _memory_tools  # noqa: E402,F401
 from harness.tools.base import ToolContext, ToolError, ToolResult
 from harness.tools.registry import (
     GLOBAL_REGISTRY,

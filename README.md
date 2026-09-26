@@ -102,7 +102,8 @@ Built incrementally, one component at a time. See [`docs/ROADMAP.md`](docs/ROADM
 - ✅ **Phase 3 — Guardrail engine**: full profile schema, `engine.evaluate`, deny-beats-allow, fail-closed, audit ledger.
 - ✅ **Phase 4 — Component 3: Context**: layered context builder, pluggable history, untrusted-content sanitisation.
 - ✅ **Phase 5 — Component 4: Environment**: disposable Docker sandbox, execution guardrails, Scope Authorization Gate.
-- ⬜ Phase 6 — Memory · Phase 7 — A2A · Phase 8 — Observability · … (see roadmap)
+- ✅ **Phase 6 — Component 5: Memory**: findings store, embedded RAG with source validation, web-search tool.
+- ⬜ Phase 7 — A2A · Phase 8 — Observability · Phase 9 — Pentest crew · … (see roadmap)
 
 ---
 

@@ -16,7 +16,7 @@ output:
 
 tools:
   mode: "allowlist"
-  allow: ["read", "write", "list", "http_get", "dns_lookup", "recall", "web_search", "delegate"]
+  allow: ["read", "write", "list", "http_get", "dns_lookup", "recall", "remember", "web_search", "delegate"]
   deny: ["bash", "port_scan", "delete_dir"]   # deny wins over allow
   per_tool_arg_validation: true
 

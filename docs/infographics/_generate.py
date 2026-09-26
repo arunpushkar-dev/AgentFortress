@@ -387,6 +387,51 @@ def phase5() -> Path:
     )
 
 
+def phase6() -> Path:
+    return render_infographic(
+        slug="phase6_memory",
+        title="Phase 6 - Component 5: Memory",
+        subtitle="Short-term session + long-term findings/RAG, with source validation.",
+        sections=[
+            (
+                "Long-term memory (harness-owned writes)",
+                [
+                    "FindingsStore: append-only JSONL of structured findings per engagement",
+                    "writes go through the MemoryManager, never directly from the model",
+                    "remember() = agent synthesis (trusted); sanitised for injection",
+                    "consolidate() = end-of-session write trigger",
+                ],
+            ),
+            (
+                "RAG (embedded vector store)",
+                [
+                    "dependency-free hashing embedding + cosine (swappable)",
+                    "each entry carries source + trusted flag",
+                    "recall() retrieves TRUSTED knowledge only by default",
+                ],
+            ),
+            (
+                "Source validation (ASI06 - memory poisoning)",
+                [
+                    "untrusted content (web/A2A) is quarantined: indexed, not retrievable",
+                    "refused outright when validate_sources and no quarantine allowed",
+                    "memory_check guardrail enforces the policy on every write",
+                    "web_search ingests results as UNTRUSTED by design",
+                ],
+            ),
+            (
+                "Wired into the runtime",
+                [
+                    "build_agent auto-provisions memory when the FTE declares long_term",
+                    "recall / remember / web_search tools operate via ctx.extras",
+                    "e2e: remember -> recall surfaces it; web results quarantined",
+                ],
+            ),
+        ],
+        footer="Definition of Done: 85 tests pass - ruff clean - black clean - untrusted memory quarantined.",
+    )
+
+
 PHASES = {
     "phase0": phase0,
     "phase1": phase1,
@@ -394,6 +439,7 @@ PHASES = {
     "phase3": phase3,
     "phase4": phase4,
     "phase5": phase5,
+    "phase6": phase6,
 }
 
 

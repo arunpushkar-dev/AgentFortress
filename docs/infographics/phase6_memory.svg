@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="896" viewBox="0 0 1000 896" font-family="system-ui, -apple-system, Segoe UI, sans-serif">
+<rect width="1000" height="896" rx="18" fill="#0f172a"/>
+<rect x="32" y="32" width="936" height="96" rx="12" fill="#1e293b"/>
+<text x="56" y="72" font-size="30" font-weight="700" fill="#e2e8f0">🏰 Phase 6 - Component 5: Memory</text>
+<text x="56" y="102" font-size="16" fill="#94a3b8">Short-term session + long-term findings/RAG, with source validation.</text>
+<rect x="32" y="160" width="936" height="164" rx="12" fill="#1e293b"/>
+<rect x="32" y="160" width="6" height="164" rx="3" fill="#38bdf8"/>
+<text x="56" y="190" font-size="19" font-weight="700" fill="#38bdf8">Long-term memory (harness-owned writes)</text>
+<circle cx="62" cy="215" r="3" fill="#a78bfa"/><text x="76" y="220" font-size="15" fill="#e2e8f0">FindingsStore: append-only JSONL of structured findings per engagement</text>
+<circle cx="62" cy="241" r="3" fill="#a78bfa"/><text x="76" y="246" font-size="15" fill="#e2e8f0">writes go through the MemoryManager, never directly from the model</text>
+<circle cx="62" cy="267" r="3" fill="#a78bfa"/><text x="76" y="272" font-size="15" fill="#e2e8f0">remember() = agent synthesis (trusted); sanitised for injection</text>
+<circle cx="62" cy="293" r="3" fill="#a78bfa"/><text x="76" y="298" font-size="15" fill="#e2e8f0">consolidate() = end-of-session write trigger</text>
+<rect x="32" y="344" width="936" height="138" rx="12" fill="#1e293b"/>
+<rect x="32" y="344" width="6" height="138" rx="3" fill="#38bdf8"/>
+<text x="56" y="374" font-size="19" font-weight="700" fill="#38bdf8">RAG (embedded vector store)</text>
+<circle cx="62" cy="399" r="3" fill="#a78bfa"/><text x="76" y="404" font-size="15" fill="#e2e8f0">dependency-free hashing embedding + cosine (swappable)</text>
+<circle cx="62" cy="425" r="3" fill="#a78bfa"/><text x="76" y="430" font-size="15" fill="#e2e8f0">each entry carries source + trusted flag</text>
+<circle cx="62" cy="451" r="3" fill="#a78bfa"/><text x="76" y="456" font-size="15" fill="#e2e8f0">recall() retrieves TRUSTED knowledge only by default</text>
+<rect x="32" y="502" width="936" height="164" rx="12" fill="#1e293b"/>
+<rect x="32" y="502" width="6" height="164" rx="3" fill="#38bdf8"/>
+<text x="56" y="532" font-size="19" font-weight="700" fill="#38bdf8">Source validation (ASI06 - memory poisoning)</text>
+<circle cx="62" cy="557" r="3" fill="#a78bfa"/><text x="76" y="562" font-size="15" fill="#e2e8f0">untrusted content (web/A2A) is quarantined: indexed, not retrievable</text>
+<circle cx="62" cy="583" r="3" fill="#a78bfa"/><text x="76" y="588" font-size="15" fill="#e2e8f0">refused outright when validate_sources and no quarantine allowed</text>
+<circle cx="62" cy="609" r="3" fill="#a78bfa"/><text x="76" y="614" font-size="15" fill="#e2e8f0">memory_check guardrail enforces the policy on every write</text>
+<circle cx="62" cy="635" r="3" fill="#a78bfa"/><text x="76" y="640" font-size="15" fill="#e2e8f0">web_search ingests results as UNTRUSTED by design</text>
+<rect x="32" y="686" width="936" height="138" rx="12" fill="#1e293b"/>
+<rect x="32" y="686" width="6" height="138" rx="3" fill="#38bdf8"/>
+<text x="56" y="716" font-size="19" font-weight="700" fill="#38bdf8">Wired into the runtime</text>
+<circle cx="62" cy="741" r="3" fill="#a78bfa"/><text x="76" y="746" font-size="15" fill="#e2e8f0">build_agent auto-provisions memory when the FTE declares long_term</text>
+<circle cx="62" cy="767" r="3" fill="#a78bfa"/><text x="76" y="772" font-size="15" fill="#e2e8f0">recall / remember / web_search tools operate via ctx.extras</text>
+<circle cx="62" cy="793" r="3" fill="#a78bfa"/><text x="76" y="798" font-size="15" fill="#e2e8f0">e2e: remember -&gt; recall surfaces it; web results quarantined</text>
+<text x="32" y="872" font-size="14" fill="#4ade80">Definition of Done: 85 tests pass - ruff clean - black clean - untrusted memory quarantined.</text>
+</svg>
