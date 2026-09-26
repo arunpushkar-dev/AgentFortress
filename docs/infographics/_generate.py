@@ -246,7 +246,54 @@ def phase2() -> Path:
     )
 
 
-PHASES = {"phase0": phase0, "phase1": phase1, "phase2": phase2}
+def phase3() -> Path:
+    return render_infographic(
+        slug="phase3_guardrails",
+        title="Phase 3 - Guardrail engine",
+        subtitle="The walls: one engine evaluates every action against a declarative profile.",
+        sections=[
+            (
+                "The profile (declarative YAML, fully enforced)",
+                [
+                    "10 blocks map to OWASP control families (input/tools/execution/...)",
+                    "safe defaults: a minimal profile still validates",
+                    "shipped: default (strict), read-only, pentest-active",
+                    "an FTE names a profile; the engine enforces it in CODE",
+                ],
+            ),
+            (
+                "engine.evaluate(action, profile) -> Decision",
+                [
+                    "Decision = allow | deny | needs_approval, with control + reason",
+                    "aggregates independent check modules (one per control family)",
+                    "Phase 3 checks: tools (ASI02), resources (LLM10)",
+                    "deny-list ALWAYS beats allow-list",
+                ],
+            ),
+            (
+                "The three laws",
+                [
+                    "least agency: the FTE must be granted the tool (manifest allow-list)",
+                    "fail-closed: any check error or no vouch -> DENY",
+                    "auditable: every decision appended to the immutable ledger",
+                    "SessionGuard.gate wires the engine into the ReAct loop",
+                ],
+            ),
+            (
+                "Proven by tests",
+                [
+                    "a denied tool NEVER executes (no side effects)",
+                    "the denial is written to .harness/audit/ledger.jsonl",
+                    "per-turn tool-call cap enforced",
+                    "harness.runtime.build_agent = FTE + tools + guard + loop",
+                ],
+            ),
+        ],
+        footer="Definition of Done: 58 tests pass - ruff clean - black clean - denied tool proven not to run + audited.",
+    )
+
+
+PHASES = {"phase0": phase0, "phase1": phase1, "phase2": phase2, "phase3": phase3}
 
 
 def main(argv: list[str]) -> None:

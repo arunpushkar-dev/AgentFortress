@@ -176,37 +176,26 @@ def load_interaction_matrix(settings_dir: Path | None = None) -> InteractionMatr
 
 
 # --------------------------------------------------------------------------- #
-# guardrail profiles  (full schema arrives in Phase 3; Phase 0 = light load)
+# guardrail profiles  (full, enforced schema lives in harness/guardrails/)
 # --------------------------------------------------------------------------- #
 
-
-class GuardrailProfileStub(BaseModel):
-    """Minimal Phase-0 view of a guardrail profile.
-
-    Phase 3 replaces this with the full, block-by-block enforced schema. For now
-    we only guarantee that every profile has a name/description and keep the raw
-    body so operators can see it. ``extra='allow'`` lets the rich blocks ride
-    along untouched until the engine formalises them.
-    """
-
-    model_config = ConfigDict(extra="allow")
-
-    name: str
-    description: str = ""
+# Imported lazily-at-module-load; guardrails.profiles depends only on pydantic,
+# so there is no import cycle (config -> guardrails.profiles is one-directional).
+from harness.guardrails.profiles import GuardrailProfile  # noqa: E402
 
 
-def load_guardrail_profiles(settings_dir: Path | None = None) -> dict[str, GuardrailProfileStub]:
-    """Discover and lightly validate every ``settings/guardrails/*.yaml`` profile."""
+def load_guardrail_profiles(settings_dir: Path | None = None) -> dict[str, GuardrailProfile]:
+    """Discover and fully validate every ``settings/guardrails/*.yaml`` profile."""
     settings_dir = settings_dir or SETTINGS_DIR
     profiles_dir = settings_dir / "guardrails"
     if not profiles_dir.exists():
         raise ConfigError(f"Guardrail profiles directory not found: {profiles_dir}")
 
-    profiles: dict[str, GuardrailProfileStub] = {}
+    profiles: dict[str, GuardrailProfile] = {}
     for path in sorted(profiles_dir.glob("*.yaml")):
         raw = _read_yaml(path)
         try:
-            profile = GuardrailProfileStub.model_validate(raw)
+            profile = GuardrailProfile.model_validate(raw)
         except ValidationError as exc:
             raise ConfigError(f"{path.name} failed validation:\n{exc}") from exc
         # The profile's declared name should match its filename to avoid confusion.
@@ -233,7 +222,7 @@ class Settings(BaseModel):
 
     harness: HarnessSettings
     matrix: InteractionMatrix
-    guardrail_profiles: dict[str, GuardrailProfileStub]
+    guardrail_profiles: dict[str, GuardrailProfile]
 
     def validate_cross_references(self) -> None:
         """Cross-file sanity checks that a single-file schema cannot catch."""

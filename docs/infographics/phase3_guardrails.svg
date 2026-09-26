@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="948" viewBox="0 0 1000 948" font-family="system-ui, -apple-system, Segoe UI, sans-serif">
+<rect width="1000" height="948" rx="18" fill="#0f172a"/>
+<rect x="32" y="32" width="936" height="96" rx="12" fill="#1e293b"/>
+<text x="56" y="72" font-size="30" font-weight="700" fill="#e2e8f0">🏰 Phase 3 - Guardrail engine</text>
+<text x="56" y="102" font-size="16" fill="#94a3b8">The walls: one engine evaluates every action against a declarative profile.</text>
+<rect x="32" y="160" width="936" height="164" rx="12" fill="#1e293b"/>
+<rect x="32" y="160" width="6" height="164" rx="3" fill="#38bdf8"/>
+<text x="56" y="190" font-size="19" font-weight="700" fill="#38bdf8">The profile (declarative YAML, fully enforced)</text>
+<circle cx="62" cy="215" r="3" fill="#a78bfa"/><text x="76" y="220" font-size="15" fill="#e2e8f0">10 blocks map to OWASP control families (input/tools/execution/...)</text>
+<circle cx="62" cy="241" r="3" fill="#a78bfa"/><text x="76" y="246" font-size="15" fill="#e2e8f0">safe defaults: a minimal profile still validates</text>
+<circle cx="62" cy="267" r="3" fill="#a78bfa"/><text x="76" y="272" font-size="15" fill="#e2e8f0">shipped: default (strict), read-only, pentest-active</text>
+<circle cx="62" cy="293" r="3" fill="#a78bfa"/><text x="76" y="298" font-size="15" fill="#e2e8f0">an FTE names a profile; the engine enforces it in CODE</text>
+<rect x="32" y="344" width="936" height="164" rx="12" fill="#1e293b"/>
+<rect x="32" y="344" width="6" height="164" rx="3" fill="#38bdf8"/>
+<text x="56" y="374" font-size="19" font-weight="700" fill="#38bdf8">engine.evaluate(action, profile) -&gt; Decision</text>
+<circle cx="62" cy="399" r="3" fill="#a78bfa"/><text x="76" y="404" font-size="15" fill="#e2e8f0">Decision = allow | deny | needs_approval, with control + reason</text>
+<circle cx="62" cy="425" r="3" fill="#a78bfa"/><text x="76" y="430" font-size="15" fill="#e2e8f0">aggregates independent check modules (one per control family)</text>
+<circle cx="62" cy="451" r="3" fill="#a78bfa"/><text x="76" y="456" font-size="15" fill="#e2e8f0">Phase 3 checks: tools (ASI02), resources (LLM10)</text>
+<circle cx="62" cy="477" r="3" fill="#a78bfa"/><text x="76" y="482" font-size="15" fill="#e2e8f0">deny-list ALWAYS beats allow-list</text>
+<rect x="32" y="528" width="936" height="164" rx="12" fill="#1e293b"/>
+<rect x="32" y="528" width="6" height="164" rx="3" fill="#38bdf8"/>
+<text x="56" y="558" font-size="19" font-weight="700" fill="#38bdf8">The three laws</text>
+<circle cx="62" cy="583" r="3" fill="#a78bfa"/><text x="76" y="588" font-size="15" fill="#e2e8f0">least agency: the FTE must be granted the tool (manifest allow-list)</text>
+<circle cx="62" cy="609" r="3" fill="#a78bfa"/><text x="76" y="614" font-size="15" fill="#e2e8f0">fail-closed: any check error or no vouch -&gt; DENY</text>
+<circle cx="62" cy="635" r="3" fill="#a78bfa"/><text x="76" y="640" font-size="15" fill="#e2e8f0">auditable: every decision appended to the immutable ledger</text>
+<circle cx="62" cy="661" r="3" fill="#a78bfa"/><text x="76" y="666" font-size="15" fill="#e2e8f0">SessionGuard.gate wires the engine into the ReAct loop</text>
+<rect x="32" y="712" width="936" height="164" rx="12" fill="#1e293b"/>
+<rect x="32" y="712" width="6" height="164" rx="3" fill="#38bdf8"/>
+<text x="56" y="742" font-size="19" font-weight="700" fill="#38bdf8">Proven by tests</text>
+<circle cx="62" cy="767" r="3" fill="#a78bfa"/><text x="76" y="772" font-size="15" fill="#e2e8f0">a denied tool NEVER executes (no side effects)</text>
+<circle cx="62" cy="793" r="3" fill="#a78bfa"/><text x="76" y="798" font-size="15" fill="#e2e8f0">the denial is written to .harness/audit/ledger.jsonl</text>
+<circle cx="62" cy="819" r="3" fill="#a78bfa"/><text x="76" y="824" font-size="15" fill="#e2e8f0">per-turn tool-call cap enforced</text>
+<circle cx="62" cy="845" r="3" fill="#a78bfa"/><text x="76" y="850" font-size="15" fill="#e2e8f0">harness.runtime.build_agent = FTE + tools + guard + loop</text>
+<text x="32" y="924" font-size="14" fill="#4ade80">Definition of Done: 58 tests pass - ruff clean - black clean - denied tool proven not to run + audited.</text>
+</svg>

@@ -99,7 +99,8 @@ Built incrementally, one component at a time. See [`docs/ROADMAP.md`](docs/ROADM
 - ✅ **Phase 0 — Scaffold**: layout, Pydantic settings loaders, backend catalog, CLI, Docker.
 - ✅ **Phase 1 — Component 1: Loop**: provider-agnostic LLM client, FTE manifest loader + registry, per-FTE backend wizard, bare stateful loop.
 - ✅ **Phase 2 — Component 2: Tools**: `@tool` auto-schema registry, core tools, ReAct loop, per-FTE tool grants.
-- ⬜ Phase 3 — Guardrail engine · Phase 4 — Context · Phase 5 — Sandbox · … (see roadmap)
+- ✅ **Phase 3 — Guardrail engine**: full profile schema, `engine.evaluate`, deny-beats-allow, fail-closed, audit ledger.
+- ⬜ Phase 4 — Context · Phase 5 — Sandbox · Phase 6 — Memory · … (see roadmap)
 
 ---
 

@@ -10,8 +10,8 @@ each phase.
 | **0** | **Scaffold** — repo layout, Pydantic settings loaders, backend catalog, Dockerfile + compose, CLI (`list`, `backends`, `chat`, `configure`) | ✅ done |
 | **1** | **Component 1: Loop** — provider-agnostic LLM client; AI FTE manifest loader + registry; per-FTE backend wizard (persisted); bare stateful loop | ✅ done |
 | **2** | **Component 2: Tools** — `@tool` registry + auto-schema; core tools; loop → ReAct with step budget; per-FTE tool grants | ✅ done |
-| 3 | **Guardrail engine (foundation)** — profile schema + loader + `engine.evaluate(action, profile)`; tool-call checks; denied tool never runs and is audit-logged | ⬜ next |
-| 4 | **Component 3: Context** — context builder (prompt layers + history + tool results + intent); history strategy; input guardrails (injection filter, untrusted-instruction stripping) | ⬜ |
+| **3** | **Guardrail engine (foundation)** — profile schema + loader + `engine.evaluate(action, profile)`; tool-call checks; denied tool never runs and is audit-logged | ✅ done |
+| 4 | **Component 3: Context** — context builder (prompt layers + history + tool results + intent); history strategy; input guardrails (injection filter, untrusted-instruction stripping) | ⬜ next |
 | 5 | **Component 4: Environment** — disposable Docker sandbox, scoped bind-mount, orphan cleanup; execution guardrails; **Scope Authorization Gate** | ⬜ |
 | 6 | **Component 5: Memory** — short-term session + long-term findings store; RAG with source validation; web search; memory guardrails (ASI06) | ⬜ |
 | 7 | **A2A collaboration** — Agent Card registry; `delegate` tool; interaction-matrix enforcement; signed messages; delegation-depth cap | ⬜ |
@@ -123,3 +123,36 @@ budget-exhausted loop stops cleanly), ruff-clean, black-formatted, offline.
   stay identical across OpenAI/Kimi/Ollama and be trivially testable offline.
 - Tool-grant enforcement lives in the loop's gate for now; Phase 3 routes it
   through `engine.evaluate` so denials are also audit-logged.
+
+---
+
+## Phase 3 — Guardrail engine (foundation) (done)
+
+**Delivered**
+
+- `harness/guardrails/profiles.py`: the full, enforced profile schema (all 10
+  blocks from brief §6.3) with safe defaults. The Phase-0 stub is gone;
+  `config.load_settings()` now validates every shipped profile fully.
+- `harness/guardrails/types.py`: `Action`, `Decision` (allow/deny/needs_approval
+  with control + reason), and `EvalContext` (per-turn counters, FTE grants).
+- `harness/guardrails/checks/`: one module per control family — `tools_check`
+  (ASI02) and `resources_check` (LLM10) land now; the rest arrive with their
+  phases.
+- `harness/guardrails/engine.py`: `GuardrailEngine.evaluate(action, profile)`
+  aggregating checks with **deny-list beats allow-list**, **fail-closed** (any
+  check error or no vouch → deny), and audit logging of **every** decision.
+  `SessionGuard.gate` plugs the engine into the ReAct loop.
+- `harness/observability/audit.py`: the append-only JSONL **audit ledger**.
+- `harness/runtime.py`: `build_agent()` assembles an FTE + tools + guard + loop —
+  the top-level orchestrator used by the CLI/API/demos.
+
+**Definition of Done:** 58 tests pass, including an e2e proving a denied tool
+never executes and the denial is written to the ledger. ruff-clean, black-clean.
+
+**Assumptions flagged**
+
+- Only the tool-call and resource control families are wired now; input,
+  execution, memory, collaboration and output checks are added in Phases 4–7 as
+  those components arrive (the engine already dispatches by action kind).
+- Tool-grant enforcement moved from the loop's default gate into the engine, so
+  denials are now uniformly audit-logged.
