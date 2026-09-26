@@ -9,6 +9,10 @@
 # An empty list means "may call no one". A role absent from this file may call
 # no one (default deny).
 
+# The built-in Manager orchestrator may activate ANY agent (wildcard). The
+# callee's callable_by_peers flag and the delegation-depth cap still apply.
+Manager: ["*"]
+
 Pentest Lead: ["Recon", "Scanner", "Enumerator", "Vuln Analyst", "Reporter"]
 Recon:        ["Scanner"]          # Recon may ask Scanner to confirm a live host
 Scanner:      ["Enumerator"]

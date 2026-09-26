@@ -62,6 +62,7 @@ def build_agent(
     registry: ToolRegistry | None = None,
     history: HistoryStrategy | None = None,
     knowledge: list[str] | None = None,
+    roster: str | None = None,
     sandbox=None,
     memory: MemoryManager | None = None,
     web_search=None,
@@ -103,6 +104,10 @@ def build_agent(
         ctx.extras["broker"] = broker
         ctx.extras["delegation_depth"] = delegation_depth
     base_prompt = build_system_content(fte, knowledge=knowledge)
+    if roster:
+        # Inject the live team roster (e.g. for the Manager orchestrator) so the
+        # agent knows exactly which peers exist and how to activate them.
+        base_prompt = base_prompt + "\n\n" + roster
 
     # Sanitise untrusted tool output when the profile asks for it (ASI01/LLM01).
     if profile.input.strip_untrusted_instructions:

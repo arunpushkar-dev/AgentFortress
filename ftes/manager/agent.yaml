@@ -1,0 +1,50 @@
+# =============================================================================
+# THE MANAGER - the built-in orchestrator (default agent, always present)
+# =============================================================================
+# The single agent the user talks to. It knows every AI FTE in the harness (their
+# role + purpose are injected as a live team roster) and activates the right
+# specialist(s) via `delegate` - governed by the interaction matrix, each agent's
+# guardrail profile, the delegation-depth cap, and the audit ledger.
+#
+# Generic: it orchestrates whatever crew lives in ftes/. Editable like any FTE.
+# If this folder is removed, the harness synthesises a Manager from an embedded
+# default so one is ALWAYS present (see harness/fte/manager.py).
+
+apiVersion: "agentfortress/v1"
+kind: "AIFTE"
+
+identity:
+  role: "Manager"
+  icon: "🧭"
+  version: "1.0.0"
+  author: "AgentFortress"
+  description: "Orchestrator - the default agent you talk to; activates the crew."
+
+intent: >
+  Be the single point of contact for the user, understand their goal, and
+  activate the right specialist AI FTE(s) to achieve it. Know every agent in the
+  harness and route work to them; assemble their results for the user.
+
+context:
+  system_prompt: "system_prompt.md"
+
+backend:
+  suggested: "ollama"
+
+tools:
+  allow: ["delegate", "recall", "read", "write"]
+
+guardrails:
+  profile: "read-only"
+
+collaboration:
+  callable_by_peers: false   # the top orchestrator; peers do not call it
+  may_call: []               # the interaction matrix grants Manager the wildcard "*"
+
+memory:
+  long_term: true
+  write_triggers: ["end_of_session"]
+
+resources:
+  max_tokens_per_session: 200000
+  max_wall_clock_seconds: 900

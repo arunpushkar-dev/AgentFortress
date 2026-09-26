@@ -54,7 +54,7 @@ export default function App() {
               className={`flex gap-3 items-center px-2.5 py-2 rounded-xl cursor-pointer ${view === "agent" && sel === f.folder ? "bg-[#e7e7fb]" : "hover:bg-[#ececf1]"}`}>
               <Avatar fte={f} size={40} />
               <div className="flex-1 min-w-0">
-                <div className="font-semibold text-sm flex justify-between gap-1.5">{f.role}<span className="font-normal text-[#8a8a90] text-[11px] whitespace-nowrap">{f.guardrail_profile}</span></div>
+                <div className="font-semibold text-sm flex justify-between gap-1.5">{f.role}<span className={`font-normal text-[11px] whitespace-nowrap ${f.role === "Manager" ? "text-[#6c5cf0] font-semibold" : "text-[#8a8a90]"}`}>{f.role === "Manager" ? "orchestrator" : f.guardrail_profile}</span></div>
                 <div className="text-[#8a8a90] text-[12.5px] truncate">{desc(f)}</div>
               </div>
             </div>
@@ -78,7 +78,7 @@ export default function App() {
           ))}
         </div>
         <div className="flex-1 flex flex-col min-h-0">
-          {view === "agent" && agent ? <Chat fte={agent} onChangeIcon={() => setPicker(agent)} /> : <FortressView name={view} />}
+          {view === "agent" && agent ? <Chat fte={agent} all={ftes} onChangeIcon={() => setPicker(agent)} /> : <FortressView name={view} />}
         </div>
       </main>
 
@@ -98,14 +98,25 @@ function Avatar({ fte, size }: { fte: Fte; size: number }) {
   return <div style={s} className="rounded-full bg-[#dcdce4] flex items-center justify-center text-xl">{fte.icon || "🧩"}</div>;
 }
 
-function Chat({ fte, onChangeIcon }: { fte: Fte; onChangeIcon: () => void }) {
+function Chat({ fte, all, onChangeIcon }: { fte: Fte; all: Fte[]; onChangeIcon: () => void }) {
   const [msgs, setMsgs] = useState<Msg[]>([]);
   const [task, setTask] = useState("");
   const [busy, setBusy] = useState(false);
   const bodyRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    setMsgs([{ who: "in", text: `${fte.icon || ""} I'm the ${fte.role}.\n${(fte.intent || "").trim()}\n\nGuardrail profile: ${fte.guardrail_profile}. Tools: ${(fte.tools || []).join(", ") || "none"}.` }]);
+    let intro: string;
+    if (fte.role === "Manager") {
+      const team = all.filter((x) => x.role !== "Manager");
+      const callable = team.filter((x) => x.callable_by_peers).map((x) => x.role);
+      intro = `🧭 I'm the Manager — your orchestrator.\nTell me what you want to accomplish and I'll activate the right agent(s) for you.\n\n`
+        + (team.length ? `I currently know ${team.length} agent(s).` : `No specialist agents yet — add one and I'll know about it automatically.`)
+        + (callable.length ? `\nI can activate: ${callable.join(", ")}.` : "")
+        + `\n\nWhenever a new agent is added to the harness, I'm told its role and purpose automatically.`;
+    } else {
+      intro = `${fte.icon || ""} I'm the ${fte.role}.\n${(fte.intent || "").trim()}\n\nGuardrail profile: ${fte.guardrail_profile}. Tools: ${(fte.tools || []).join(", ") || "none"}.`;
+    }
+    setMsgs([{ who: "in", text: intro }]);
   }, [fte.folder]);
 
   useEffect(() => { bodyRef.current?.scrollTo(0, bodyRef.current.scrollHeight); }, [msgs]);

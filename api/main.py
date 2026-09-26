@@ -324,10 +324,11 @@ def session_stream(req: RunRequest) -> StreamingResponse:
 
 
 def _build_runnable(req: RunRequest):
+    from harness.fte.manager import MANAGER_ROLE, roster_markdown
     from harness.llm import build_client
     from harness.observability import AuditLedger as _AL
     from harness.observability import SessionObserver
-    from harness.runtime import build_agent
+    from harness.runtime import build_agent, build_broker
 
     s = _settings()
     reg = FTERegistry.discover(s)
@@ -338,8 +339,21 @@ def _build_runnable(req: RunRequest):
     client = build_client(s.harness, backend_name, model)
     ws = ENGAGEMENTS_DIR / req.engagement
     ws.mkdir(parents=True, exist_ok=True)
-    observer = SessionObserver(ledger=_AL(), actor=fte.role)
-    return build_agent(fte, client, s, workspace=ws, ledger=_AL(), observer=observer)
+    ledger = _AL()
+    observer = SessionObserver(ledger=ledger, actor=fte.role)
+
+    # Every session gets a broker so an agent can activate peers (the Manager
+    # especially). The Manager also receives the live team roster in its context.
+    def llm_for(role: str):
+        f = reg.by_role(role)
+        bn, mdl = f.resolve_backend(s) if f else (backend_name, model)
+        return build_client(s.harness, bn, mdl)
+
+    broker = build_broker(s, reg, llm_for, workspace=ws, ledger=ledger)
+    roster = roster_markdown(reg.all()) if fte.role == MANAGER_ROLE else None
+    return build_agent(
+        fte, client, s, workspace=ws, ledger=ledger, observer=observer, broker=broker, roster=roster
+    )
 
 
 def _run_session(req: RunRequest):

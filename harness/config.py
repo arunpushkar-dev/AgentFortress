@@ -159,8 +159,14 @@ class InteractionMatrix(BaseModel):
     allowed: dict[str, list[str]] = Field(default_factory=dict)
 
     def may_call(self, caller_role: str, callee_role: str) -> bool:
-        """Return True iff ``caller_role`` is permitted to delegate to ``callee_role``."""
-        return callee_role in self.allowed.get(caller_role, [])
+        """Return True iff ``caller_role`` is permitted to delegate to ``callee_role``.
+
+        A caller mapped to ``["*"]`` may delegate to ANY role - this is how the
+        built-in Manager orchestrator reaches every agent. The callee's own
+        ``callable_by_peers`` flag and the delegation-depth cap still apply.
+        """
+        allowed = self.allowed.get(caller_role, [])
+        return "*" in allowed or callee_role in allowed
 
 
 def load_interaction_matrix(settings_dir: Path | None = None) -> InteractionMatrix:

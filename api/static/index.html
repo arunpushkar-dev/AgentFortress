@@ -159,10 +159,11 @@ function renderSide(){
   list.innerHTML='<div class="rowlabel">AI FTEs</div>';
   AGENTS.filter(a=>!q||a.role.toLowerCase().includes(q)||(a.intent||'').toLowerCase().includes(q))
    .forEach(a=>{
+    const badge=a.role==='Manager'?'orchestrator':a.guardrail_profile;
     const row=el(`<div class="agent ${view==='agent'&&sel===a.folder?'sel':''}">
       ${avatar(a)}
       <div class="meta">
-        <div class="name">${esc(a.role)} <span class="time">${esc(a.guardrail_profile)}</span></div>
+        <div class="name">${esc(a.role)} <span class="time" ${a.role==='Manager'?'style="color:var(--accent);font-weight:600"':''}>${esc(badge)}</span></div>
         <div class="desc">${esc(roleDesc(a))}</div>
       </div></div>`);
     row.onclick=()=>{sel=a.folder;view='agent';renderSide();renderMain();};
@@ -227,6 +228,15 @@ function renderAgent(content){
 }
 
 function introText(a){
+  if(a.role==='Manager'){
+    const team=AGENTS.filter(x=>x.role!=='Manager');
+    const callable=team.filter(x=>x.callable_by_peers).map(x=>x.role);
+    let t=`🧭 I'm the Manager — your orchestrator.\nTell me what you want to accomplish and I'll activate the right agent(s) for you.\n\n`;
+    t+= team.length? `I currently know ${team.length} agent(s).` : `No specialist agents are present yet — add one and I'll know about it automatically.`;
+    if(callable.length) t+=`\nI can activate: ${callable.join(', ')}.`;
+    t+=`\n\nWhenever a new agent is added to the harness, I'm told its role and purpose automatically.`;
+    return t;
+  }
   return `${a.icon||''} I'm the ${a.role}.\n${(a.intent||'').trim()}\n\nGuardrail profile: ${a.guardrail_profile}. Tools: ${(a.tools||[]).join(', ')||'none'}.`;
 }
 function renderMsg(m){

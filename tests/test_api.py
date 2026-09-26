@@ -98,3 +98,9 @@ def test_change_agent_icon(monkeypatch, tmp_path):
     # unknown icon rejected, unknown folder 404
     assert client.post("/api/ftes/recon/icon", json={"icon": "nope.zzz"}).status_code == 400
     assert client.post("/api/ftes/ghost/icon", json={"icon": choice}).status_code == 404
+
+
+def test_manager_is_default_first_agent():
+    ftes = client.get("/api/ftes").json()
+    assert ftes and ftes[0]["role"] == "Manager"
+    assert ftes[0]["icon_url"]  # the Manager has an avatar too

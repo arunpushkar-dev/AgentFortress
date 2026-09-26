@@ -80,6 +80,12 @@ no host pollution.
 
 ---
 
+## The Manager (orchestrator)
+
+AgentFortress ships with a built-in **Manager** — the default agent you talk to, always present (even with an empty `ftes/`). It knows every AI FTE in the harness: each agent's role and purpose are injected into the Manager's context as a live **team roster**, so when you add an agent (drop a folder in `ftes/`), the Manager automatically knows about it. On request it **activates** the right specialist(s) via the A2A `delegate` tool — governed by the interaction matrix (the Manager holds the `"*"` wildcard), each agent's guardrail profile, the delegation-depth cap, and the audit ledger. In the UI it's pinned first, tagged *orchestrator*.
+
+---
+
 ## Repository layout
 
 | Path | What lives here |

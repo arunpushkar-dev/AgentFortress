@@ -123,6 +123,12 @@ class FTERegistry:
                 )
             seen_roles[role] = folder.name
             loaded.append(FTE(folder, manifest))
+
+        # The built-in Manager orchestrator is ALWAYS present (and placed first),
+        # synthesised from an embedded default if no Manager folder is discovered.
+        from harness.fte.manager import ensure_manager
+
+        loaded = ensure_manager(loaded)
         return cls(loaded)
 
     def all(self) -> list[FTE]:
