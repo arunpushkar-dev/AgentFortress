@@ -199,7 +199,54 @@ def phase1() -> Path:
     )
 
 
-PHASES = {"phase0": phase0, "phase1": phase1}
+def phase2() -> Path:
+    return render_infographic(
+        slug="phase2_tools",
+        title="Phase 2 - Component 2: Tools",
+        subtitle="Self-describing tools + the ReAct loop (think -> act -> observe).",
+        sections=[
+            (
+                "The @tool registry (auto-schema from code)",
+                [
+                    "@tool derives name/description/params from the function signature",
+                    "docstring first line -> description; type hints -> JSON schema types",
+                    "ToolResult is uniform (ok/content/error) - tools never crash the loop",
+                    "per-tool argument validation: required present, no unknown args",
+                ],
+            ),
+            (
+                "Core tools (scoped + safe)",
+                [
+                    "read / write / list - confined to the FTE workspace (path-escape refused)",
+                    "bash - PLACEHOLDER; real shell only in the sandbox (Phase 5)",
+                    "http_get / dns_lookup - network, egress-gated from Phase 5",
+                    "FTE-specific tools layer on top of the global registry",
+                ],
+            ),
+            (
+                "ReAct loop: think -> act -> observe",
+                [
+                    "text protocol (ACTION: / FINAL:) works across OpenAI/Kimi/Ollama",
+                    "model calls a tool, observes the structured result, repeats",
+                    "step budget caps reasoning steps (LLM10, unbounded consumption)",
+                    "graceful parse fallback: no markers -> treat reply as the answer",
+                ],
+            ),
+            (
+                "Per-FTE tool grants (least agency)",
+                [
+                    "every call passes a gate BEFORE it runs",
+                    "denied tool never executes; the model is told why",
+                    "Phase 2 gate = manifest allow-list; Phase 3 swaps in the engine",
+                    "CLI: `agentfortress tools` lists the registered core tools",
+                ],
+            ),
+        ],
+        footer="Definition of Done: 49 tests pass - ruff clean - black clean - denied tool proven not to run.",
+    )
+
+
+PHASES = {"phase0": phase0, "phase1": phase1, "phase2": phase2}
 
 
 def main(argv: list[str]) -> None:

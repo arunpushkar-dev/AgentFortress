@@ -1,0 +1,182 @@
+"""Component 1, rebuilt as a ReAct loop (Phase 2): think -> act -> observe.
+
+The model reasons, optionally calls a tool, observes the structured result, and
+repeats until it produces a final answer or hits the step budget. The protocol
+is plain text (an ``ACTION:`` / ``FINAL:`` convention) rather than a provider's
+native tool-calling, so the identical loop drives OpenAI, Kimi and Ollama.
+
+Tool access is gated: every call passes through a ``gate`` callback before it
+runs. In Phase 2 the gate is a simple per-FTE allow-list; Phase 3 swaps in the
+guardrail engine so a denied tool never executes and is audit-logged.
+"""
+
+from __future__ import annotations
+
+import json
+from collections.abc import Callable
+from dataclasses import dataclass, field
+from typing import Any
+
+from harness.llm.base import LLMClient, Message
+from harness.tools.base import ToolContext
+from harness.tools.registry import ToolRegistry
+
+# gate(tool_name, args) -> (allowed, reason)
+Gate = Callable[[str, dict[str, Any]], tuple[bool, str]]
+
+
+@dataclass
+class ToolCallRecord:
+    tool: str
+    args: dict[str, Any]
+    allowed: bool
+    observation: str
+
+
+@dataclass
+class ReActResult:
+    final: str
+    steps: int
+    tool_calls: list[ToolCallRecord] = field(default_factory=list)
+    stopped_reason: str = "final"  # "final" | "budget"
+
+
+def parse_step(text: str) -> tuple[dict[str, Any] | None, str | None]:
+    """Parse a model turn into either an action dict or a final answer string."""
+    stripped = text.strip()
+    if "ACTION:" in stripped:
+        after = stripped.split("ACTION:", 1)[1].strip()
+        after = _strip_fences(after)
+        # Take from the first '{' to its matching '}' so trailing prose is ignored.
+        blob = _first_json_object(after)
+        if blob is not None:
+            try:
+                action = json.loads(blob)
+            except json.JSONDecodeError:
+                action = None
+            if isinstance(action, dict) and "tool" in action:
+                action.setdefault("args", {})
+                return action, None
+    if "FINAL:" in stripped:
+        return None, stripped.split("FINAL:", 1)[1].strip()
+    # Graceful fallback: no markers -> treat the whole reply as the final answer.
+    return None, stripped
+
+
+def _strip_fences(text: str) -> str:
+    text = text.strip()
+    if text.startswith("```"):
+        text = text.split("\n", 1)[1] if "\n" in text else text[3:]
+        if text.endswith("```"):
+            text = text[:-3]
+    return text.strip()
+
+
+def _first_json_object(text: str) -> str | None:
+    start = text.find("{")
+    if start == -1:
+        return None
+    depth = 0
+    for i in range(start, len(text)):
+        if text[i] == "{":
+            depth += 1
+        elif text[i] == "}":
+            depth -= 1
+            if depth == 0:
+                return text[start : i + 1]
+    return None
+
+
+def _default_gate(allow: list[str]) -> Gate:
+    allowed = set(allow)
+
+    def gate(tool_name: str, args: dict[str, Any]) -> tuple[bool, str]:
+        if tool_name in allowed:
+            return True, ""
+        return False, f"tool '{tool_name}' is not in this FTE's grant list"
+
+    return gate
+
+
+def build_tool_docs(registry: ToolRegistry, allow: list[str]) -> str:
+    """Render the granted tools as a compact, model-readable list."""
+    lines = []
+    for name in allow:
+        if not registry.has(name):
+            continue
+        schema = registry.get(name).json_schema()
+        params = ", ".join(schema["parameters"]["properties"].keys())
+        lines.append(f"- {name}({params}): {schema['description']}")
+    return "\n".join(lines) if lines else "(no tools granted)"
+
+
+PROTOCOL = (
+    "\n\n# Tools & protocol\n"
+    "You may use tools. To call one, reply with a single line:\n"
+    'ACTION: {"tool": "<name>", "args": {<arguments>}}\n'
+    "You will then receive a line beginning OBSERVATION: with the result.\n"
+    "When you are done, reply with:\n"
+    "FINAL: <your answer>\n"
+    "Only call tools from this list:\n"
+)
+
+
+class ReActAgent:
+    """Runs the think->act->observe loop for one task."""
+
+    def __init__(
+        self,
+        llm: LLMClient,
+        registry: ToolRegistry,
+        ctx: ToolContext,
+        *,
+        base_system_prompt: str,
+        tool_grants: list[str],
+        step_budget: int = 25,
+        gate: Gate | None = None,
+    ) -> None:
+        self.llm = llm
+        self.registry = registry
+        self.ctx = ctx
+        self.tool_grants = tool_grants
+        self.step_budget = step_budget
+        self.gate = gate or _default_gate(tool_grants)
+        system = base_system_prompt + PROTOCOL + build_tool_docs(registry, tool_grants)
+        self.messages: list[Message] = [Message("system", system)]
+
+    def run(self, task: str) -> ReActResult:
+        self.messages.append(Message("user", task))
+        calls: list[ToolCallRecord] = []
+
+        for step in range(1, self.step_budget + 1):
+            response = self.llm.chat(self.messages)
+            self.messages.append(Message("assistant", response.content))
+            action, final = parse_step(response.content)
+
+            if final is not None:
+                return ReActResult(final=final, steps=step, tool_calls=calls)
+
+            assert action is not None
+            name = str(action.get("tool"))
+            args = action.get("args") or {}
+            if not isinstance(args, dict):
+                args = {}
+
+            allowed, reason = self.gate(name, args)
+            if not allowed:
+                # Denied: the tool NEVER executes. The model is told why.
+                obs = f"DENIED: {reason}"
+                calls.append(ToolCallRecord(name, args, allowed=False, observation=obs))
+            else:
+                result = self.registry.execute(name, args, self.ctx)
+                obs = result.observation()
+                calls.append(ToolCallRecord(name, args, allowed=True, observation=obs))
+
+            self.messages.append(Message("user", f"OBSERVATION: {obs}"))
+
+        return ReActResult(
+            final="(stopped: step budget exhausted)",
+            steps=self.step_budget,
+            tool_calls=calls,
+            stopped_reason="budget",
+        )

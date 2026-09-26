@@ -9,8 +9,8 @@ each phase.
 |-------|-------|--------|
 | **0** | **Scaffold** — repo layout, Pydantic settings loaders, backend catalog, Dockerfile + compose, CLI (`list`, `backends`, `chat`, `configure`) | ✅ done |
 | **1** | **Component 1: Loop** — provider-agnostic LLM client; AI FTE manifest loader + registry; per-FTE backend wizard (persisted); bare stateful loop | ✅ done |
-| 2 | **Component 2: Tools** — `@tool` registry + auto-schema; core tools; loop → ReAct with step budget; per-FTE tool grants | ⬜ next |
-| 3 | **Guardrail engine (foundation)** — profile schema + loader + `engine.evaluate(action, profile)`; tool-call checks; denied tool never runs and is audit-logged | ⬜ |
+| **2** | **Component 2: Tools** — `@tool` registry + auto-schema; core tools; loop → ReAct with step budget; per-FTE tool grants | ✅ done |
+| 3 | **Guardrail engine (foundation)** — profile schema + loader + `engine.evaluate(action, profile)`; tool-call checks; denied tool never runs and is audit-logged | ⬜ next |
 | 4 | **Component 3: Context** — context builder (prompt layers + history + tool results + intent); history strategy; input guardrails (injection filter, untrusted-instruction stripping) | ⬜ |
 | 5 | **Component 4: Environment** — disposable Docker sandbox, scoped bind-mount, orphan cleanup; execution guardrails; **Scope Authorization Gate** | ⬜ |
 | 6 | **Component 5: Memory** — short-term session + long-term findings store; RAG with source validation; web search; memory guardrails (ASI06) | ⬜ |
@@ -91,3 +91,35 @@ replayed across turns), ruff-clean, black-formatted, fully offline.
 - The interactive `chat` network path (talking to a live Ollama/OpenAI/Kimi) is
   not covered by automated tests, which stay offline; the loop itself is proven
   against `ScriptedLLMClient`.
+
+---
+
+## Phase 2 — Component 2: Tools (done)
+
+**Delivered**
+
+- `harness/tools/registry.py`: the `@tool` decorator that auto-generates a JSON
+  schema from a function's signature, type hints and docstring; a `ToolRegistry`
+  that validates arguments and executes tools, capturing any failure as a uniform
+  `ToolResult` (tools can never crash the loop). A `ctx: ToolContext` parameter is
+  injected by the harness and hidden from the model.
+- `harness/tools/core.py`: `read`, `write`, `list` (confined to the FTE workspace;
+  path-escape attempts refused — ASI05), a `bash` placeholder (real shell only in
+  the Phase-5 sandbox), and `http_get` / `dns_lookup` (network, egress-gated from
+  Phase 5).
+- `harness/loop/react.py`: the loop rebuilt as **ReAct** (think→act→observe) using
+  a provider-agnostic `ACTION:`/`FINAL:` text protocol. Bounded by the step budget.
+- **Per-FTE tool grants** enforced by a gate that runs *before* each tool call: a
+  denied tool never executes and the model is told why. Phase 2's gate is the
+  manifest allow-list; Phase 3 replaces it with the guardrail engine.
+- CLI `tools` command lists the registered core tools.
+
+**Definition of Done:** 49 tests pass (incl. proof a denied tool never runs and a
+budget-exhausted loop stops cleanly), ruff-clean, black-formatted, offline.
+
+**Assumptions flagged**
+
+- The action protocol is text-based (not a provider's native function-calling) to
+  stay identical across OpenAI/Kimi/Ollama and be trivially testable offline.
+- Tool-grant enforcement lives in the loop's gate for now; Phase 3 routes it
+  through `engine.evaluate` so denials are also audit-logged.

@@ -2,6 +2,14 @@
 
 from __future__ import annotations
 
+from harness.loop.react import (
+    Gate,
+    ReActAgent,
+    ReActResult,
+    ToolCallRecord,
+    build_tool_docs,
+    parse_step,
+)
 from harness.loop.session import (
     LoopBudgetError,
     Session,
@@ -14,4 +22,10 @@ __all__ = [
     "Session",
     "build_session",
     "build_system_message",
+    "Gate",
+    "ReActAgent",
+    "ReActResult",
+    "ToolCallRecord",
+    "build_tool_docs",
+    "parse_step",
 ]

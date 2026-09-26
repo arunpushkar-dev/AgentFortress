@@ -98,6 +98,22 @@ def backends() -> None:
     console.print(table)
 
 
+@app.command(name="tools")
+def list_tools() -> None:
+    """Show the core tools registered in the fortress and their parameters."""
+    from harness.tools import GLOBAL_REGISTRY
+
+    table = Table(title="Core tools (harness/tools/core.py)")
+    table.add_column("tool", style="cyan", no_wrap=True)
+    table.add_column("parameters")
+    table.add_column("description")
+    for name in GLOBAL_REGISTRY.names():
+        schema = GLOBAL_REGISTRY.get(name).json_schema()
+        params = ", ".join(schema["parameters"]["properties"].keys()) or "(none)"
+        table.add_row(name, params, schema["description"])
+    console.print(table)
+
+
 @app.command(name="list")
 def list_ftes() -> None:
     """List the AI FTEs discovered under ftes/ (validated against the settings)."""

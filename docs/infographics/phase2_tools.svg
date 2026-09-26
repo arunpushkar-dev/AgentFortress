@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="948" viewBox="0 0 1000 948" font-family="system-ui, -apple-system, Segoe UI, sans-serif">
+<rect width="1000" height="948" rx="18" fill="#0f172a"/>
+<rect x="32" y="32" width="936" height="96" rx="12" fill="#1e293b"/>
+<text x="56" y="72" font-size="30" font-weight="700" fill="#e2e8f0">🏰 Phase 2 - Component 2: Tools</text>
+<text x="56" y="102" font-size="16" fill="#94a3b8">Self-describing tools + the ReAct loop (think -&gt; act -&gt; observe).</text>
+<rect x="32" y="160" width="936" height="164" rx="12" fill="#1e293b"/>
+<rect x="32" y="160" width="6" height="164" rx="3" fill="#38bdf8"/>
+<text x="56" y="190" font-size="19" font-weight="700" fill="#38bdf8">The @tool registry (auto-schema from code)</text>
+<circle cx="62" cy="215" r="3" fill="#a78bfa"/><text x="76" y="220" font-size="15" fill="#e2e8f0">@tool derives name/description/params from the function signature</text>
+<circle cx="62" cy="241" r="3" fill="#a78bfa"/><text x="76" y="246" font-size="15" fill="#e2e8f0">docstring first line -&gt; description; type hints -&gt; JSON schema types</text>
+<circle cx="62" cy="267" r="3" fill="#a78bfa"/><text x="76" y="272" font-size="15" fill="#e2e8f0">ToolResult is uniform (ok/content/error) - tools never crash the loop</text>
+<circle cx="62" cy="293" r="3" fill="#a78bfa"/><text x="76" y="298" font-size="15" fill="#e2e8f0">per-tool argument validation: required present, no unknown args</text>
+<rect x="32" y="344" width="936" height="164" rx="12" fill="#1e293b"/>
+<rect x="32" y="344" width="6" height="164" rx="3" fill="#38bdf8"/>
+<text x="56" y="374" font-size="19" font-weight="700" fill="#38bdf8">Core tools (scoped + safe)</text>
+<circle cx="62" cy="399" r="3" fill="#a78bfa"/><text x="76" y="404" font-size="15" fill="#e2e8f0">read / write / list - confined to the FTE workspace (path-escape refused)</text>
+<circle cx="62" cy="425" r="3" fill="#a78bfa"/><text x="76" y="430" font-size="15" fill="#e2e8f0">bash - PLACEHOLDER; real shell only in the sandbox (Phase 5)</text>
+<circle cx="62" cy="451" r="3" fill="#a78bfa"/><text x="76" y="456" font-size="15" fill="#e2e8f0">http_get / dns_lookup - network, egress-gated from Phase 5</text>
+<circle cx="62" cy="477" r="3" fill="#a78bfa"/><text x="76" y="482" font-size="15" fill="#e2e8f0">FTE-specific tools layer on top of the global registry</text>
+<rect x="32" y="528" width="936" height="164" rx="12" fill="#1e293b"/>
+<rect x="32" y="528" width="6" height="164" rx="3" fill="#38bdf8"/>
+<text x="56" y="558" font-size="19" font-weight="700" fill="#38bdf8">ReAct loop: think -&gt; act -&gt; observe</text>
+<circle cx="62" cy="583" r="3" fill="#a78bfa"/><text x="76" y="588" font-size="15" fill="#e2e8f0">text protocol (ACTION: / FINAL:) works across OpenAI/Kimi/Ollama</text>
+<circle cx="62" cy="609" r="3" fill="#a78bfa"/><text x="76" y="614" font-size="15" fill="#e2e8f0">model calls a tool, observes the structured result, repeats</text>
+<circle cx="62" cy="635" r="3" fill="#a78bfa"/><text x="76" y="640" font-size="15" fill="#e2e8f0">step budget caps reasoning steps (LLM10, unbounded consumption)</text>
+<circle cx="62" cy="661" r="3" fill="#a78bfa"/><text x="76" y="666" font-size="15" fill="#e2e8f0">graceful parse fallback: no markers -&gt; treat reply as the answer</text>
+<rect x="32" y="712" width="936" height="164" rx="12" fill="#1e293b"/>
+<rect x="32" y="712" width="6" height="164" rx="3" fill="#38bdf8"/>
+<text x="56" y="742" font-size="19" font-weight="700" fill="#38bdf8">Per-FTE tool grants (least agency)</text>
+<circle cx="62" cy="767" r="3" fill="#a78bfa"/><text x="76" y="772" font-size="15" fill="#e2e8f0">every call passes a gate BEFORE it runs</text>
+<circle cx="62" cy="793" r="3" fill="#a78bfa"/><text x="76" y="798" font-size="15" fill="#e2e8f0">denied tool never executes; the model is told why</text>
+<circle cx="62" cy="819" r="3" fill="#a78bfa"/><text x="76" y="824" font-size="15" fill="#e2e8f0">Phase 2 gate = manifest allow-list; Phase 3 swaps in the engine</text>
+<circle cx="62" cy="845" r="3" fill="#a78bfa"/><text x="76" y="850" font-size="15" fill="#e2e8f0">CLI: `agentfortress tools` lists the registered core tools</text>
+<text x="32" y="924" font-size="14" fill="#4ade80">Definition of Done: 49 tests pass - ruff clean - black clean - denied tool proven not to run.</text>
+</svg>
