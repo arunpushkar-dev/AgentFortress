@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="844" viewBox="0 0 1000 844" font-family="system-ui, -apple-system, Segoe UI, sans-serif">
+<rect width="1000" height="844" rx="18" fill="#0f172a"/>
+<rect x="32" y="32" width="936" height="96" rx="12" fill="#1e293b"/>
+<text x="56" y="72" font-size="30" font-weight="700" fill="#e2e8f0">🏰 Phase 10 - Enterprise UI (FastAPI + React)</text>
+<text x="56" y="102" font-size="16" fill="#94a3b8">See and steer the fortress; the SAME guardrail engine enforces server-side.</text>
+<rect x="32" y="160" width="936" height="164" rx="12" fill="#1e293b"/>
+<rect x="32" y="160" width="6" height="164" rx="3" fill="#38bdf8"/>
+<text x="56" y="190" font-size="19" font-weight="700" fill="#38bdf8">FastAPI backend (api/main.py)</text>
+<circle cx="62" cy="215" r="3" fill="#a78bfa"/><text x="76" y="220" font-size="15" fill="#e2e8f0">read: /fortress /ftes /guardrails /matrix /audit /findings /traces</text>
+<circle cx="62" cy="241" r="3" fill="#a78bfa"/><text x="76" y="246" font-size="15" fill="#e2e8f0">act: /scope (authorize), /ftes/validate (import preflight), /evals</text>
+<circle cx="62" cy="267" r="3" fill="#a78bfa"/><text x="76" y="272" font-size="15" fill="#e2e8f0">/session/run (guarded run) + /session/stream (live SSE transcript)</text>
+<circle cx="62" cy="293" r="3" fill="#a78bfa"/><text x="76" y="298" font-size="15" fill="#e2e8f0">client is never trusted - build_agent enforces guardrails server-side</text>
+<rect x="32" y="344" width="936" height="138" rx="12" fill="#1e293b"/>
+<rect x="32" y="344" width="6" height="138" rx="3" fill="#38bdf8"/>
+<text x="56" y="374" font-size="19" font-weight="700" fill="#38bdf8">React SPA (web/, Vite + TS + Tailwind)</text>
+<circle cx="62" cy="399" r="3" fill="#a78bfa"/><text x="76" y="404" font-size="15" fill="#e2e8f0">Dashboard (FTE cards + live run), Guardrails, Matrix</text>
+<circle cx="62" cy="425" r="3" fill="#a78bfa"/><text x="76" y="430" font-size="15" fill="#e2e8f0">Scope Authorization, Audit ledger, Evals, Agent Import</text>
+<circle cx="62" cy="451" r="3" fill="#a78bfa"/><text x="76" y="456" font-size="15" fill="#e2e8f0">dev proxies /api -&gt; :8000; build -&gt; web/dist served by FastAPI</text>
+<rect x="32" y="502" width="936" height="112" rx="12" fill="#1e293b"/>
+<rect x="32" y="502" width="6" height="112" rx="3" fill="#38bdf8"/>
+<text x="56" y="532" font-size="19" font-weight="700" fill="#38bdf8">Zero-build fallback</text>
+<circle cx="62" cy="557" r="3" fill="#a78bfa"/><text x="76" y="562" font-size="15" fill="#e2e8f0">api/static/index.html: a self-contained dashboard</text>
+<circle cx="62" cy="583" r="3" fill="#a78bfa"/><text x="76" y="588" font-size="15" fill="#e2e8f0">served at / when web/dist is absent -&gt; UI works without Node</text>
+<rect x="32" y="634" width="936" height="138" rx="12" fill="#1e293b"/>
+<rect x="32" y="634" width="6" height="138" rx="3" fill="#38bdf8"/>
+<text x="56" y="664" font-size="19" font-weight="700" fill="#38bdf8">docker compose up</text>
+<circle cx="62" cy="689" r="3" fill="#a78bfa"/><text x="76" y="694" font-size="15" fill="#e2e8f0">api service (uvicorn) + web service (nginx serving the SPA)</text>
+<circle cx="62" cy="715" r="3" fill="#a78bfa"/><text x="76" y="720" font-size="15" fill="#e2e8f0">nginx proxies /api to the api service</text>
+<circle cx="62" cy="741" r="3" fill="#a78bfa"/><text x="76" y="746" font-size="15" fill="#e2e8f0">settings/ ftes/ .harness/ mounted live</text>
+<text x="32" y="820" font-size="14" fill="#4ade80">Definition of Done: 112 tests pass - ruff clean - black clean - API tested offline via TestClient.</text>
+</svg>

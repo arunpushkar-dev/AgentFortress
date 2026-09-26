@@ -1,0 +1,293 @@
+"""AgentFortress :: FastAPI backend (Phase 10).
+
+Exposes the fortress over HTTP for the web UI. The SAME guardrail engine runs
+server-side - the client is never trusted. Read endpoints surface the fortress
+state (FTEs, guardrails, matrix, audit, findings, traces); action endpoints
+authorize scopes, validate agent imports, run evals, and run a live session
+(streamed over SSE).
+
+Run: ``uvicorn api.main:app --reload`` (or via docker compose). The bundled
+static dashboard is served at ``/``; a built React SPA (web/dist) is served if
+present.
+"""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+
+from fastapi import FastAPI, HTTPException
+from fastapi.responses import FileResponse, StreamingResponse
+from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel
+
+from harness.config import REPO_ROOT, load_settings
+from harness.fte import FTERegistry
+from harness.fte.manifest import ManifestError
+from harness.observability.audit import AuditLedger
+
+app = FastAPI(title="AgentFortress", version="0.1.0")
+
+ENGAGEMENTS_DIR = REPO_ROOT / ".harness" / "engagements"
+STATIC_DIR = Path(__file__).resolve().parent / "static"
+WEB_DIST = REPO_ROOT / "web" / "dist"
+
+
+def _settings():
+    return load_settings()
+
+
+# --------------------------------------------------------------------------- #
+# Read endpoints
+# --------------------------------------------------------------------------- #
+
+
+@app.get("/api/health")
+def health() -> dict:
+    return {"status": "ok"}
+
+
+@app.get("/api/fortress")
+def fortress() -> dict:
+    s = _settings()
+    f = s.harness.fortress
+    return {
+        "name": f.name,
+        "default_guardrail_profile": f.default_guardrail_profile,
+        "require_scope_authorization": f.require_scope_authorization,
+        "step_budget": s.harness.loop.step_budget,
+        "delegation_depth_max": s.harness.loop.delegation_depth_max,
+    }
+
+
+@app.get("/api/backends")
+def backends() -> list[dict]:
+    s = _settings()
+    return [
+        {
+            "id": name,
+            "label": be.label,
+            "default_model": be.default_model,
+            "base_url": be.base_url,
+            "key_present": be.key_present(),
+        }
+        for name, be in s.harness.backends.items()
+    ]
+
+
+@app.get("/api/ftes")
+def ftes() -> list[dict]:
+    s = _settings()
+    reg = FTERegistry.discover(s)
+    out = []
+    for fte in reg.all():
+        state = fte.persisted_state()
+        out.append(
+            {
+                "folder": fte.folder_name,
+                "role": fte.role,
+                "icon": fte.icon,
+                "intent": fte.intent,
+                "guardrail_profile": fte.guardrail_profile,
+                "tools": fte.manifest.tools.allow,
+                "callable_by_peers": fte.manifest.collaboration.callable_by_peers,
+                "may_call": fte.manifest.collaboration.may_call,
+                "backend": (f"{state.backend}:{state.model}" if state else None),
+            }
+        )
+    return out
+
+
+@app.get("/api/guardrails")
+def guardrails() -> list[dict]:
+    s = _settings()
+    return [p.model_dump() for p in s.guardrail_profiles.values()]
+
+
+@app.get("/api/matrix")
+def matrix() -> dict:
+    return _settings().matrix.allowed
+
+
+@app.get("/api/audit")
+def audit(limit: int = 100) -> list[dict]:
+    return AuditLedger().read(limit=limit)
+
+
+@app.get("/api/findings/{engagement}")
+def findings(engagement: str) -> list[dict]:
+    path = ENGAGEMENTS_DIR / engagement / ".memory" / "findings.jsonl"
+    if not path.exists():
+        return []
+    out = []
+    for line in path.read_text(encoding="utf-8").splitlines():
+        if line.strip():
+            out.append(json.loads(line))
+    return out
+
+
+@app.get("/api/report/{engagement}")
+def report(engagement: str) -> dict:
+    path = ENGAGEMENTS_DIR / engagement / "report.md"
+    if not path.exists():
+        raise HTTPException(status_code=404, detail="no report for this engagement")
+    return {"engagement": engagement, "markdown": path.read_text(encoding="utf-8")}
+
+
+@app.get("/api/traces")
+def traces() -> list[str]:
+    d = _settings().harness.observability.trace_dir
+    tdir = (REPO_ROOT / d) if not Path(d).is_absolute() else Path(d)
+    if not tdir.exists():
+        return []
+    return sorted(p.stem for p in tdir.glob("*.json"))
+
+
+@app.get("/api/evals")
+def evals() -> list[dict]:
+    from harness.observability.evals import default_cases, run_evals
+
+    return [
+        {"name": r.name, "passed": r.passed, "detail": r.detail} for r in run_evals(default_cases())
+    ]
+
+
+# --------------------------------------------------------------------------- #
+# Action endpoints (server-side enforcement)
+# --------------------------------------------------------------------------- #
+
+
+class ScopeRequest(BaseModel):
+    target: str
+    scopes: list[str] = ["target:read", "scan:active"]
+    approved_by: str = "operator"
+    note: str = ""
+
+
+@app.get("/api/scope")
+def scope_list() -> list[dict]:
+    from harness.environment.scope import ScopeStore
+
+    return [a.__dict__ for a in ScopeStore().list()]
+
+
+@app.post("/api/scope")
+def scope_authorize(req: ScopeRequest) -> dict:
+    from harness.environment.scope import ScopeStore
+
+    auth = ScopeStore().authorize(req.target, req.scopes, req.approved_by, req.note)
+    return auth.__dict__
+
+
+class ValidateRequest(BaseModel):
+    yaml: str
+
+
+@app.post("/api/ftes/validate")
+def validate_manifest(req: ValidateRequest) -> dict:
+    """Validate an uploaded agent.yaml against the schema (agent-import preflight)."""
+    import tempfile
+
+    import yaml as _yaml
+
+    from harness.fte.manifest import load_manifest
+
+    try:
+        data = _yaml.safe_load(req.yaml)
+        if not isinstance(data, dict):
+            return {"ok": False, "errors": ["top level must be a mapping"]}
+    except _yaml.YAMLError as exc:
+        return {"ok": False, "errors": [f"invalid YAML: {exc}"]}
+
+    with tempfile.TemporaryDirectory() as tmp:
+        d = Path(tmp)
+        (d / "agent.yaml").write_text(req.yaml, encoding="utf-8")
+        (d / "system_prompt.md").write_text("# placeholder\n", encoding="utf-8")
+        try:
+            m = load_manifest(d)
+        except ManifestError as exc:
+            return {"ok": False, "errors": [str(exc)]}
+
+    s = _settings()
+    warnings = []
+    if m.guardrails.profile not in s.guardrail_profiles:
+        warnings.append(f"guardrail profile '{m.guardrails.profile}' not defined in this fortress")
+    if m.backend.suggested not in s.harness.backends:
+        warnings.append(f"suggested backend '{m.backend.suggested}' not in this fortress catalog")
+    return {"ok": True, "role": m.identity.role, "warnings": warnings}
+
+
+class RunRequest(BaseModel):
+    fte: str
+    task: str
+    engagement: str = "default"
+
+
+@app.post("/api/session/run")
+def session_run(req: RunRequest) -> dict:
+    """Run one task to completion and return the transcript (server-side guarded)."""
+    result, observer = _run_session(req)
+    return {
+        "final": result.final,
+        "steps": result.steps,
+        "stopped_reason": result.stopped_reason,
+        "tool_calls": [
+            {"tool": c.tool, "allowed": c.allowed, "observation": c.observation}
+            for c in result.tool_calls
+        ],
+        "metrics": observer.summary() if observer else {},
+    }
+
+
+@app.post("/api/session/stream")
+def session_stream(req: RunRequest) -> StreamingResponse:
+    """Stream the think->act->observe loop live over SSE."""
+    runnable = _build_runnable(req)
+
+    def gen():
+        for event in runnable.agent.run_iter(req.task):
+            payload = {k: v for k, v in event.items() if k != "record"}
+            yield f"data: {json.dumps(payload)}\n\n"
+        yield "event: done\ndata: {}\n\n"
+
+    return StreamingResponse(gen(), media_type="text/event-stream")
+
+
+def _build_runnable(req: RunRequest):
+    from harness.llm import build_client
+    from harness.observability import AuditLedger as _AL
+    from harness.observability import SessionObserver
+    from harness.runtime import build_agent
+
+    s = _settings()
+    reg = FTERegistry.discover(s)
+    fte = reg.by_role(req.fte) or next((f for f in reg.all() if f.folder_name == req.fte), None)
+    if fte is None:
+        raise HTTPException(status_code=404, detail=f"no FTE '{req.fte}'")
+    backend_name, model = fte.resolve_backend(s)
+    client = build_client(s.harness, backend_name, model)
+    ws = ENGAGEMENTS_DIR / req.engagement
+    ws.mkdir(parents=True, exist_ok=True)
+    observer = SessionObserver(ledger=_AL(), actor=fte.role)
+    return build_agent(fte, client, s, workspace=ws, ledger=_AL(), observer=observer)
+
+
+def _run_session(req: RunRequest):
+    runnable = _build_runnable(req)
+    result = runnable.run(req.task)
+    return result, runnable.observer
+
+
+# --------------------------------------------------------------------------- #
+# Static UI: prefer a built React SPA (web/dist), else the bundled dashboard.
+# --------------------------------------------------------------------------- #
+
+if WEB_DIST.exists():
+    app.mount("/", StaticFiles(directory=str(WEB_DIST), html=True), name="spa")
+elif STATIC_DIR.exists():
+
+    @app.get("/")
+    def index() -> FileResponse:
+        return FileResponse(str(STATIC_DIR / "index.html"))
+
+    app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")

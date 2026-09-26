@@ -106,7 +106,8 @@ Built incrementally, one component at a time. See [`docs/ROADMAP.md`](docs/ROADM
 - ✅ **Phase 7 — A2A collaboration**: agent cards, delegate tool, matrix enforcement, signed messages, depth cap.
 - ✅ **Phase 8 — Component 6: Observability + Audit**: traces, metrics, immutable ledger, evals harness.
 - ✅ **Phase 9 — The pentest crew**: six portable FTEs (Lead, Recon, Scanner, Enumerator, Vuln Analyst, Reporter).
-- ⬜ Phase 10 — Enterprise UI · Phase 11 — Import & docs
+- ✅ **Phase 10 — Enterprise UI**: FastAPI backend + React SPA (dashboard, guardrails, scope, audit, findings, import).
+- ⬜ Phase 11 — Import experience & docs
 
 ---
 

@@ -17,8 +17,8 @@ each phase.
 | **7** | **A2A collaboration** — Agent Card registry; `delegate` tool; interaction-matrix enforcement; signed messages; delegation-depth cap | ✅ done |
 | **8** | **Component 6: Observability + Audit** — model/tool logs; traces; token/latency/cost metrics; append-only audit ledger; evals | ✅ done |
 | **9** | **The pentest crew** — Recon, Scanner, Enumerator, Vuln Analyst, Reporter, Pentest Lead from the template; wire the matrix | ✅ done |
-| 10 | **Enterprise UI** — FastAPI + React screens (dashboard, engagement view, guardrails, scope auth, findings, audit, import) | ⬜ next |
-| 11 | **Import experience & docs** — `fte validate/import` CLI; `docs/SECURITY.md` risk→control table; final end-to-end demo | ⬜ |
+| **10** | **Enterprise UI** — FastAPI + React screens (dashboard, engagement view, guardrails, scope auth, findings, audit, import) | ✅ done |
+| 11 | **Import experience & docs** — `fte validate/import` CLI; `docs/SECURITY.md` risk→control table; final end-to-end demo | ⬜ next |
 
 ---
 
@@ -336,3 +336,34 @@ chain, Lead→Recon delegation e2e). ruff-clean, black-clean, offline.
 - Active scanning tools (nmap/whatweb) run only in the Docker sandbox; the
   offline tests drive the crew with scripted models, so no real scanning occurs.
   A live run needs the sandbox image built and a human-authorized scope.
+
+---
+
+## Phase 10 — Enterprise UI (FastAPI + React) (done)
+
+**Delivered**
+
+- `api/main.py`: the FastAPI backend. Read endpoints (`/api/fortress`, `/ftes`,
+  `/guardrails`, `/matrix`, `/audit`, `/findings/{id}`, `/report/{id}`,
+  `/traces`, `/evals`) and action endpoints (`/scope` authorize+list,
+  `/ftes/validate` import preflight, `/session/run`, `/session/stream` SSE).
+  Sessions run through `runtime.build_agent`, so the **same guardrail engine
+  enforces server-side** — the client is never trusted.
+- `web/`: the React + Vite + TypeScript + Tailwind SPA (Dashboard with live run,
+  Guardrails, Matrix, Scope Authorization, Audit, Evals, Agent Import), an
+  `api.ts` client, a `Dockerfile` (build → nginx, proxying `/api`), and dev/build
+  instructions.
+- `api/static/index.html`: a self-contained, zero-build dashboard served at `/`
+  when `web/dist` is absent — so the UI works even without a Node toolchain.
+- `docker-compose.yml`: `api` (uvicorn) + `web` (nginx SPA) services.
+
+**Definition of Done:** 112 tests pass (the API is tested offline via FastAPI's
+`TestClient` — health, fortress, FTEs, guardrails, matrix, evals, scope,
+validate, dashboard). ruff-clean, black-clean.
+
+**Assumptions flagged**
+
+- The React SPA source is delivered but not built here (no Node toolchain in this
+  environment); `docker compose` builds it. The bundled static dashboard is the
+  tested, always-available UI. The live `/session/*` endpoints need a configured,
+  reachable backend and are not covered by the offline suite.

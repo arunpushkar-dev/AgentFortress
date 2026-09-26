@@ -567,6 +567,49 @@ def phase9() -> Path:
     )
 
 
+def phase10() -> Path:
+    return render_infographic(
+        slug="phase10_ui",
+        title="Phase 10 - Enterprise UI (FastAPI + React)",
+        subtitle="See and steer the fortress; the SAME guardrail engine enforces server-side.",
+        sections=[
+            (
+                "FastAPI backend (api/main.py)",
+                [
+                    "read: /fortress /ftes /guardrails /matrix /audit /findings /traces",
+                    "act: /scope (authorize), /ftes/validate (import preflight), /evals",
+                    "/session/run (guarded run) + /session/stream (live SSE transcript)",
+                    "client is never trusted - build_agent enforces guardrails server-side",
+                ],
+            ),
+            (
+                "React SPA (web/, Vite + TS + Tailwind)",
+                [
+                    "Dashboard (FTE cards + live run), Guardrails, Matrix",
+                    "Scope Authorization, Audit ledger, Evals, Agent Import",
+                    "dev proxies /api -> :8000; build -> web/dist served by FastAPI",
+                ],
+            ),
+            (
+                "Zero-build fallback",
+                [
+                    "api/static/index.html: a self-contained dashboard",
+                    "served at / when web/dist is absent -> UI works without Node",
+                ],
+            ),
+            (
+                "docker compose up",
+                [
+                    "api service (uvicorn) + web service (nginx serving the SPA)",
+                    "nginx proxies /api to the api service",
+                    "settings/ ftes/ .harness/ mounted live",
+                ],
+            ),
+        ],
+        footer="Definition of Done: 112 tests pass - ruff clean - black clean - API tested offline via TestClient.",
+    )
+
+
 PHASES = {
     "phase0": phase0,
     "phase1": phase1,
@@ -578,6 +621,7 @@ PHASES = {
     "phase7": phase7,
     "phase8": phase8,
     "phase9": phase9,
+    "phase10": phase10,
 }
 
 

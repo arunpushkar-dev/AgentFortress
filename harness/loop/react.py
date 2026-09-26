@@ -157,16 +157,39 @@ class ReActAgent:
         self.messages: list[Message] = [Message("system", system)]
 
     def run(self, task: str) -> ReActResult:
-        self.messages.append(Message("user", task))
+        """Run to completion and return the aggregated result (built on run_iter)."""
         calls: list[ToolCallRecord] = []
+        final = "(stopped: step budget exhausted)"
+        stopped = "budget"
+        steps = 0
+        for event in self.run_iter(task):
+            steps = event.get("step", steps)
+            if event["type"] == "tool":
+                calls.append(event["record"])
+            elif event["type"] == "final":
+                final = event["content"]
+                stopped = event.get("stopped_reason", "final")
+        return ReActResult(final=final, steps=steps, tool_calls=calls, stopped_reason=stopped)
+
+    def run_iter(self, task: str):
+        """Stream the think->act->observe loop as events (for live transcripts).
+
+        Yields dicts: {"type": "assistant"|"tool"|"final", ...}. ``run`` consumes
+        this; the API SSE endpoint forwards each event to the browser.
+        """
+        import time as _time
+
+        self.messages.append(Message("user", task))
 
         for step in range(1, self.step_budget + 1):
             response = self.llm.chat(self.context.assemble(self.messages))
             self.messages.append(Message("assistant", response.content))
+            yield {"type": "assistant", "step": step, "content": response.content}
             action, final = parse_step(response.content)
 
             if final is not None:
-                return ReActResult(final=final, steps=step, tool_calls=calls)
+                yield {"type": "final", "step": step, "content": final, "stopped_reason": "final"}
+                return
 
             assert action is not None
             name = str(action.get("tool"))
@@ -175,28 +198,34 @@ class ReActAgent:
                 args = {}
 
             allowed, reason = self.gate(name, args)
-            import time as _time
-
             t0 = _time.perf_counter()
             ok = False
             if not allowed:
                 # Denied: the tool NEVER executes. The model is told why.
                 obs = f"DENIED: {reason}"
-                calls.append(ToolCallRecord(name, args, allowed=False, observation=obs))
+                record = ToolCallRecord(name, args, allowed=False, observation=obs)
             else:
                 result = self.registry.execute(name, args, self.ctx)
                 ok = result.ok
                 # Tool output is UNTRUSTED content -> sanitise before it enters context.
                 obs = self.observation_filter(result.observation())
-                calls.append(ToolCallRecord(name, args, allowed=True, observation=obs))
+                record = ToolCallRecord(name, args, allowed=True, observation=obs)
 
             if self.observer is not None:
                 self.observer.record_tool_call(name, allowed, _time.perf_counter() - t0, ok)
             self.messages.append(Message("user", f"OBSERVATION: {obs}"))
+            yield {
+                "type": "tool",
+                "step": step,
+                "tool": name,
+                "allowed": allowed,
+                "observation": obs,
+                "record": record,
+            }
 
-        return ReActResult(
-            final="(stopped: step budget exhausted)",
-            steps=self.step_budget,
-            tool_calls=calls,
-            stopped_reason="budget",
-        )
+        yield {
+            "type": "final",
+            "step": self.step_budget,
+            "content": "(stopped: step budget exhausted)",
+            "stopped_reason": "budget",
+        }
