@@ -104,3 +104,30 @@ def test_manager_is_default_first_agent():
     ftes = client.get("/api/ftes").json()
     assert ftes and ftes[0]["role"] == "Manager"
     assert ftes[0]["icon_url"]  # the Manager has an avatar too
+
+
+def test_default_icons_are_stable_when_library_grows(monkeypatch, tmp_path):
+    """Adding new icons must NOT reshuffle agents' existing (auto) icons."""
+    import api.main as m
+
+    monkeypatch.setattr(m, "FTE_ICONS_FILE", tmp_path / "fte_icons.json")
+    folders = ["manager", "recon", "scanner"]
+    icons7 = [f"FTE{i}.png" for i in range(1, 8)]
+    first = dict(m.assign_icons(folders, icons7))
+    # distinct where possible
+    assert len(set(first.values())) == len(folders)
+
+    # a new icon is added to the library (sorts after, or even before)
+    icons9 = sorted(icons7 + ["FTE8.png", "AAA.png"])
+    second = m.assign_icons(folders, icons9)
+    assert {f: second[f] for f in folders} == first  # unchanged
+
+
+def test_user_icon_choice_survives_library_growth(monkeypatch, tmp_path):
+    import api.main as m
+
+    monkeypatch.setattr(m, "FTE_ICONS_FILE", tmp_path / "fte_icons.json")
+    m.assign_icons(["manager", "recon"], [f"FTE{i}.png" for i in range(1, 8)])
+    m._save_icon_override("recon", "FTE7.png")  # user picks explicitly
+    after = m.assign_icons(["manager", "recon"], sorted([f"FTE{i}.png" for i in range(1, 10)]))
+    assert after["recon"] == "FTE7.png"  # user choice preserved

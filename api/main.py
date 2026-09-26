@@ -55,28 +55,54 @@ def _available_icons() -> list[str]:
     return sorted(p.name for p in ICONS_DIR.iterdir() if p.suffix.lower() in exts)
 
 
-def _icon_overrides() -> dict[str, str]:
+def _icon_map() -> dict[str, str]:
+    """The persisted folder -> icon assignment (both user choices and auto defaults)."""
     if FTE_ICONS_FILE.exists():
         return json.loads(FTE_ICONS_FILE.read_text(encoding="utf-8"))
     return {}
 
 
-def _save_icon_override(folder: str, icon_file: str) -> None:
-    data = _icon_overrides()
-    data[folder] = icon_file
+def _save_icon_map(data: dict[str, str]) -> None:
     FTE_ICONS_FILE.parent.mkdir(parents=True, exist_ok=True)
     FTE_ICONS_FILE.write_text(json.dumps(data, indent=2), encoding="utf-8")
 
 
-def _resolve_icon_file(folder: str, all_folders: list[str], icons: list[str]) -> str | None:
-    """The user's chosen icon for an FTE, else a deterministic default from the library."""
-    override = _icon_overrides().get(folder)
-    if override and override in icons:
-        return override
+def _save_icon_override(folder: str, icon_file: str) -> None:
+    data = _icon_map()
+    data[folder] = icon_file
+    _save_icon_map(data)
+
+
+def assign_icons(folders: list[str], icons: list[str]) -> dict[str, str]:
+    """Return each folder's icon, assigning a default ONCE and persisting it.
+
+    Once a folder has an assignment (a user choice or a previously-assigned
+    default), it never changes on its own - not even when new icons are added to
+    the library. Only :func:`set_icon` (a user action) changes an assignment.
+    Newly discovered agents get the first still-unused icon so avatars stay
+    distinct where possible.
+    """
+    mapping = _icon_map()
     if not icons:
-        return None
-    # Stable default: assign library icons round-robin by folder order.
-    return icons[all_folders.index(folder) % len(icons)]
+        return {f: mapping.get(f) for f in folders if mapping.get(f)}
+
+    changed = False
+    used = {v for v in mapping.values() if v in icons}
+    for folder in folders:
+        current = mapping.get(folder)
+        if current in icons:  # keep existing (user choice or prior default)
+            continue
+        free = [ic for ic in icons if ic not in used]
+        chosen = free[0] if free else icons[folders.index(folder) % len(icons)]
+        mapping[folder] = chosen
+        used.add(chosen)
+        changed = True
+    if changed:
+        try:
+            _save_icon_map(mapping)  # persist so defaults are sticky
+        except OSError:
+            pass  # a read must never fail because the assignment couldn't be saved
+    return mapping
 
 
 # --------------------------------------------------------------------------- #
@@ -123,10 +149,11 @@ def ftes() -> list[dict]:
     reg = FTERegistry.discover(s)
     icons = _available_icons()
     folders = [f.folder_name for f in reg.all()]
+    assigned = assign_icons(folders, icons)  # stable defaults, persisted once
     out = []
     for fte in reg.all():
         state = fte.persisted_state()
-        icon_file = _resolve_icon_file(fte.folder_name, folders, icons)
+        icon_file = assigned.get(fte.folder_name)
         out.append(
             {
                 "folder": fte.folder_name,
