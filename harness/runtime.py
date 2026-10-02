@@ -18,6 +18,7 @@ from harness.context.history import FullHistory, HistoryStrategy
 from harness.context.sanitize import strip_untrusted
 from harness.fte.registry import FTE
 from harness.guardrails import GuardrailEngine, GuardrailProfile, SessionGuard
+from harness.guardrails.prompt.firewall import PromptFirewall
 from harness.llm.base import LLMClient
 from harness.loop.react import ReActAgent
 from harness.memory.findings import FindingsStore
@@ -41,6 +42,7 @@ class RunnableAgent:
     ctx: ToolContext
     memory: MemoryManager | None = None
     observer: object | None = None
+    firewall: object | None = None
 
     def run(self, task: str):
         # Fresh per-turn counters each task (rate/consumption caps are per turn).
@@ -69,6 +71,7 @@ def build_agent(
     broker=None,
     delegation_depth: int = 0,
     observer=None,
+    session_id: str = "",
 ) -> RunnableAgent:
     """Assemble a guarded ReAct agent for an FTE using its guardrail profile.
 
@@ -109,6 +112,28 @@ def build_agent(
         # agent knows exactly which peers exist and how to activate them.
         base_prompt = base_prompt + "\n\n" + roster
 
+    # --- Prompt Firewall (Fortress-owned prompt governance) ------------------ #
+    # The FTE declares; the Fortress enforces. The firewall validates the template
+    # and FTE prompt config, enforces context boundaries + role separation at build
+    # time, embeds + locks protected instructions, and runs before every model call.
+    if not session_id and observer is not None:
+        session_id = getattr(getattr(observer, "tracer", None), "trace", None)
+        session_id = getattr(session_id, "trace_id", "") or ""
+    prompt_policy = settings.effective_prompt_policy(profile)
+    firewall = PromptFirewall(
+        prompt_policy,
+        profile,
+        fte.role,
+        fte.manifest.prompt,
+        permitted_context=profile.prompt.permitted_context,
+        ledger=ledger,
+        session_id=session_id,
+        fte_id=fte.folder_name,
+    )
+    # Build-phase enforcement: fails closed (raises PromptFirewallError) on, e.g.,
+    # an unauthorized context variable in the template.
+    base_prompt = firewall.build_system_prompt(base_prompt, fte.system_prompt_text())
+
     # Sanitise untrusted tool output when the profile asks for it (ASI01/LLM01).
     if profile.input.strip_untrusted_instructions:
         max_chars = profile.input.max_chars
@@ -136,6 +161,7 @@ def build_agent(
         context=ContextBuilder(history=history or FullHistory()),
         observation_filter=obs_filter,
         observer=observer,
+        prompt_firewall=firewall,  # <- every model call passes through the Prompt Firewall
     )
     return RunnableAgent(
         fte=fte,
@@ -146,6 +172,7 @@ def build_agent(
         ctx=ctx,
         memory=memory,
         observer=observer,
+        firewall=firewall,
     )
 
 

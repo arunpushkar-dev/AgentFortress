@@ -188,6 +188,30 @@ def load_interaction_matrix(settings_dir: Path | None = None) -> InteractionMatr
 # Imported lazily-at-module-load; guardrails.profiles depends only on pydantic,
 # so there is no import cycle (config -> guardrails.profiles is one-directional).
 from harness.guardrails.profiles import GuardrailProfile  # noqa: E402
+from harness.guardrails.prompt.policy_config import (  # noqa: E402
+    PromptPolicyError,
+    PromptSecurityPolicy,
+)
+
+
+def load_prompt_policy(settings_dir: Path | None = None) -> PromptSecurityPolicy:
+    """Load the Fortress prompt-security policy from ``guardrails/prompt.yaml``.
+
+    Optional: if the file is absent, secure defaults (everything enabled,
+    fail-closed) apply - backward compatible for existing deployments.
+    """
+    settings_dir = settings_dir or SETTINGS_DIR
+    path = settings_dir / "guardrails" / "prompt.yaml"
+    if not path.exists():
+        return PromptSecurityPolicy()
+    raw = _read_yaml(path)
+    body = raw.get("prompt_security", raw)
+    if "version" in raw and "version" not in body:
+        body = {**body, "version": str(raw["version"])}
+    try:
+        return PromptSecurityPolicy.model_validate(body)
+    except ValidationError as exc:
+        raise ConfigError(f"guardrails/prompt.yaml failed validation:\n{exc}") from exc
 
 
 def load_guardrail_profiles(settings_dir: Path | None = None) -> dict[str, GuardrailProfile]:
@@ -199,6 +223,8 @@ def load_guardrail_profiles(settings_dir: Path | None = None) -> dict[str, Guard
 
     profiles: dict[str, GuardrailProfile] = {}
     for path in sorted(profiles_dir.glob("*.yaml")):
+        if path.name == "prompt.yaml":
+            continue  # reserved: the Fortress prompt-security policy, not a profile
         raw = _read_yaml(path)
         try:
             profile = GuardrailProfile.model_validate(raw)
@@ -229,6 +255,7 @@ class Settings(BaseModel):
     harness: HarnessSettings
     matrix: InteractionMatrix
     guardrail_profiles: dict[str, GuardrailProfile]
+    prompt_security: PromptSecurityPolicy = Field(default_factory=PromptSecurityPolicy)
 
     def validate_cross_references(self) -> None:
         """Cross-file sanity checks that a single-file schema cannot catch."""
@@ -239,6 +266,19 @@ class Settings(BaseModel):
                 f"default_guardrail_profile '{default}' is not among the loaded profiles: "
                 f"{available}"
             )
+        # Each profile's prompt-control overrides must only TIGHTEN the Fortress
+        # policy - a profile can never weaken or disable a mandatory control.
+        for name, prof in self.guardrail_profiles.items():
+            try:
+                self.prompt_security.tightened_with(prof.prompt.controls)
+            except PromptPolicyError as exc:
+                raise ConfigError(
+                    f"guardrail profile '{name}' prompt overrides are invalid: {exc}"
+                ) from exc
+
+    def effective_prompt_policy(self, profile: GuardrailProfile) -> PromptSecurityPolicy:
+        """The prompt policy for an agent on ``profile`` (global tightened by profile)."""
+        return self.prompt_security.tightened_with(profile.prompt.controls)
 
 
 def load_settings(settings_dir: Path | None = None) -> Settings:
@@ -251,6 +291,7 @@ def load_settings(settings_dir: Path | None = None) -> Settings:
         harness=load_harness_settings(settings_dir),
         matrix=load_interaction_matrix(settings_dir),
         guardrail_profiles=load_guardrail_profiles(settings_dir),
+        prompt_security=load_prompt_policy(settings_dir),
     )
     settings.validate_cross_references()
     return settings

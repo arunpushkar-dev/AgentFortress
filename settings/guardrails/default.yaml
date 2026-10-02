@@ -55,3 +55,8 @@ resources:
 
 audit:
   log_all_decisions: true
+
+# Prompt governance (Fortress-owned). Strict default grants no requestable context.
+prompt:
+  permitted_context: []
+  controls: {}

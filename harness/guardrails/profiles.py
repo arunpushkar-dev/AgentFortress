@@ -104,6 +104,19 @@ class AuditRules(_Block):
     log_all_decisions: bool = True
 
 
+class PromptProfileRules(_Block):
+    """Profile-level prompt governance (Fortress-owned, between global policy and FTE).
+
+    ``permitted_context`` is the set of context names agents on this profile may
+    REQUEST (the FTE may request a subset). ``controls`` are tighten-only overrides
+    to the global prompt-security policy (validated at load: they may never weaken
+    or disable a mandatory control).
+    """
+
+    permitted_context: list[str] = Field(default_factory=list)
+    controls: dict[str, dict] = Field(default_factory=dict)
+
+
 class GuardrailProfile(BaseModel):
     """The full profile. Loaded from ``settings/guardrails/<name>.yaml``."""
 
@@ -121,3 +134,4 @@ class GuardrailProfile(BaseModel):
     autonomy: AutonomyRules = Field(default_factory=AutonomyRules)
     resources: ResourceRules = Field(default_factory=ResourceRules)
     audit: AuditRules = Field(default_factory=AuditRules)
+    prompt: PromptProfileRules = Field(default_factory=PromptProfileRules)

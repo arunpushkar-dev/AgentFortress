@@ -140,6 +140,7 @@ class ReActAgent:
         context: ContextBuilder | None = None,
         observation_filter: ObservationFilter | None = None,
         observer=None,
+        prompt_firewall=None,
     ) -> None:
         self.llm = llm
         self.registry = registry
@@ -153,6 +154,8 @@ class ReActAgent:
         self.observation_filter = observation_filter or (lambda t: t)
         # Optional Component-6 observer (records tool spans/metrics).
         self.observer = observer
+        # The Fortress Prompt Firewall runs before every model call (set by runtime).
+        self.prompt_firewall = prompt_firewall
         system = base_system_prompt + PROTOCOL + build_tool_docs(registry, tool_grants)
         self.messages: list[Message] = [Message("system", system)]
 
@@ -182,6 +185,18 @@ class ReActAgent:
         self.messages.append(Message("user", task))
 
         for step in range(1, self.step_budget + 1):
+            # Fortress Prompt Firewall: evaluate the prompt BEFORE every model call.
+            # A denied/needs-approval prompt is never sent to the model (fail-closed).
+            if self.prompt_firewall is not None:
+                fw = self.prompt_firewall.inspect_turn(self.messages)
+                if not fw.allowed:
+                    yield {
+                        "type": "final",
+                        "step": step,
+                        "content": f"(prompt firewall: {fw.decision} - {fw.reason})",
+                        "stopped_reason": f"prompt_firewall_{fw.decision}",
+                    }
+                    return
             response = self.llm.chat(self.context.assemble(self.messages))
             self.messages.append(Message("assistant", response.content))
             yield {"type": "assistant", "step": step, "content": response.content}

@@ -60,6 +60,10 @@ def test_denied_tool_never_runs_and_is_audited(tmp_path):
     assert not (workspace / "pwned.txt").exists()
 
     # And the denial is on the immutable ledger.
-    denials = [e for e in ledger.read() if e["decision"]["effect"] == "deny"]
+    denials = [
+        e
+        for e in ledger.read()
+        if e.get("type") == "guardrail_decision" and e["decision"]["effect"] == "deny"
+    ]
     assert denials and denials[0]["action"]["tool"] == "write"
     assert denials[0]["actor"] == "Locked"

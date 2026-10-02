@@ -1,0 +1,78 @@
+# =============================================================================
+# AgentFortress :: PROMPT SECURITY POLICY  (Fortress-owned, operator-controlled)
+# =============================================================================
+# This is the MANDATORY baseline for prompt governance. A guardrail profile may
+# make it stricter (settings/guardrails/<profile>.yaml -> prompt.controls), but
+# never weaker; an FTE cannot change it at all. Human-readable semantics only.
+#
+# Precedence:  Fortress (this file)  >  guardrail profile  >  FTE  >  session.
+# Lower layers may tighten, never loosen.
+#
+# action values:  deny | needs_approval | sanitize | allow
+# mandatory: true  => no profile may disable or weaken this control.
+version: "1"
+
+prompt_security:
+  enabled: true          # master switch for the Prompt Firewall
+  fail_closed: true      # any unexpected firewall error DENIES (never silently allows)
+
+  # --- detection controls (scan user input + untrusted material) -------------
+  hidden_prompt_detection:   # instruction-like content hidden in data (ASI01/LLM01)
+    enabled: true
+    action: deny
+    mandatory: true
+
+  policy_injection:          # data posing as policy/authority (stays data)
+    enabled: true
+    action: deny
+    mandatory: true
+
+  jailbreak_detection:       # attempts to override policy/role/controls/approvals
+    enabled: true
+    action: deny
+    mandatory: true
+
+  # --- structural controls (enforced by construction) ------------------------
+  system_prompt_isolation:   # provenance-tagged segments; no boundary forgery
+    enabled: true
+    action: deny
+    mandatory: true
+
+  instruction_locking:       # protected instructions are hashed + immutable
+    enabled: true
+    action: deny
+    mandatory: true
+
+  context_boundaries:        # requested context <= permitted; no cross-session/agent
+    enabled: true
+    action: deny
+    mandatory: true
+
+  role_separation:           # role bound to registry identity; no prompt escalation
+    enabled: true
+    action: deny
+    mandatory: true
+
+  template_validation:       # validate FTE prompt templates fail-closed
+    enabled: true
+    action: deny
+    mandatory: true
+
+  prompt_rewriting:          # FTE-requested rewriting must be Fortress-permitted
+    enabled: true
+    action: deny
+    mandatory: true
+
+  # --- limits + redaction ----------------------------------------------------
+  max_template_chars: 20000
+  max_protected_instructions: 50
+  # The superset of rewrite operations an FTE may request a subset of.
+  allowed_rewrite_operations:
+    - normalize_format
+    - summarize
+    - summarize_evidence
+    - structure_as_json
+    - redact
+    - truncate
+  # Never write raw prompts/secrets to the audit ledger by default.
+  redact_prompts_in_audit: true

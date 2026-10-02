@@ -13,6 +13,8 @@ from typing import Any
 import yaml
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
+from harness.fte.prompt_config import PromptConfig
+
 API_VERSION = "agentfortress/v1"
 KIND = "AIFTE"
 
@@ -97,6 +99,8 @@ class FTEManifest(BaseModel):
     collaboration: CollaborationSpec = Field(default_factory=CollaborationSpec)
     memory: MemorySpec = Field(default_factory=MemorySpec)
     resources: ResourcesSpec = Field(default_factory=ResourcesSpec)
+    # FTE-owned prompt declarations (optional; secure defaults when absent).
+    prompt: PromptConfig = Field(default_factory=PromptConfig)
 
 
 def load_manifest(folder: Path) -> FTEManifest:
