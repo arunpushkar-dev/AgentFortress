@@ -131,3 +131,66 @@ def test_user_icon_choice_survives_library_growth(monkeypatch, tmp_path):
     m._save_icon_override("recon", "FTE7.png")  # user picks explicitly
     after = m.assign_icons(["manager", "recon"], sorted([f"FTE{i}.png" for i in range(1, 10)]))
     assert after["recon"] == "FTE7.png"  # user choice preserved
+
+
+# --- agent-level prompt guardrails (right-click editor) --------------------- #
+
+
+def test_get_agent_prompt_shows_fortress_bounds():
+    d = client.get("/api/ftes/vuln_analyst/prompt").json()
+    assert d["editable"] is True
+    assert d["prompt"]["role"]["name"] == "vulnerability_analyzer"
+    assert "jailbreak_detection" in d["fortress_controls"]
+    assert d["fortress_controls"]["jailbreak_detection"]["mandatory"] is True
+    assert "engagement_scope" in d["permitted_context"]
+
+
+def test_put_agent_prompt_rejects_contradiction_without_writing():
+    from pathlib import Path
+
+    from harness.config import REPO_ROOT
+
+    agent_yaml = REPO_ROOT / "ftes" / "_template" / "agent.yaml"
+    before = Path(agent_yaml).read_text(encoding="utf-8")
+
+    # Request context the profile does not permit -> rejected with a reason.
+    r = client.put(
+        "/api/ftes/_template/prompt", json={"context": {"request": ["payroll_database"]}}
+    ).json()
+    assert r["ok"] is False
+    assert "payroll_database" in r["error"]
+
+    # A disallowed rewrite op is likewise rejected.
+    r2 = client.put(
+        "/api/ftes/_template/prompt",
+        json={"rewriting": {"enabled": True, "allowed_operations": ["exfiltrate"]}},
+    ).json()
+    assert r2["ok"] is False and "exfiltrate" in r2["error"]
+
+    # Rejection must not have written anything.
+    assert Path(agent_yaml).read_text(encoding="utf-8") == before
+
+
+def test_write_prompt_block_preserves_other_content(tmp_path):
+    import api.main as m
+
+    p = tmp_path / "agent.yaml"
+    p.write_text(
+        "# header comment\n"
+        'apiVersion: "agentfortress/v1"\n'
+        'kind: "AIFTE"\n'
+        'identity: {role: "X"}\n'
+        'intent: "do things"\n'
+        "guardrails:\n  profile: read-only\n"
+        "prompt:\n  role:\n    name: old\n",
+        encoding="utf-8",
+    )
+    m._write_agent_prompt_block(
+        p, {"role": {"name": "new", "purpose": "pp"}, "context": {"request": ["engagement_scope"]}}
+    )
+    import yaml as _yaml
+
+    doc = _yaml.safe_load(p.read_text(encoding="utf-8"))
+    assert doc["prompt"]["role"]["name"] == "new"  # replaced
+    assert doc["intent"] == "do things"  # other keys preserved
+    assert "# header comment" in p.read_text(encoding="utf-8")  # comments preserved

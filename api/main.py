@@ -186,6 +186,139 @@ def ftes() -> list[dict]:
     return out
 
 
+def _write_agent_prompt_block(agent_yaml: Path, prompt_dict: dict) -> None:
+    """Rewrite ONLY the top-level ``prompt:`` block of an agent.yaml in place.
+
+    Preserves every other line (including comments) by splicing: the existing
+    prompt block is removed and a freshly-dumped one appended. The prompt block is
+    machine-managed from the UI, so it does not need inline comments.
+    """
+    import re
+
+    import yaml as _yaml
+
+    text = agent_yaml.read_text(encoding="utf-8")
+    lines = text.splitlines()
+    out: list[str] = []
+    i, n = 0, len(lines)
+    while i < n:
+        if re.match(r"^prompt:\s*$", lines[i]) or re.match(r"^prompt:\s+\S", lines[i]):
+            i += 1  # drop the block body: blank or indented lines until the next col-0 key
+            while i < n and (lines[i].strip() == "" or lines[i][:1] in (" ", "\t")):
+                i += 1
+            continue
+        out.append(lines[i])
+        i += 1
+    body = _yaml.safe_dump(
+        {"prompt": prompt_dict}, sort_keys=False, default_flow_style=False
+    ).rstrip()
+    new_text = "\n".join(out).rstrip() + "\n\n" + body + "\n"
+    agent_yaml.write_text(new_text, encoding="utf-8")
+
+
+def _prompt_view(fte, s) -> dict:
+    mp = fte.manifest.prompt
+    prof = s.guardrail_profiles[fte.guardrail_profile]
+    pol = s.effective_prompt_policy(prof)
+    return {
+        "folder": fte.folder_name,
+        "role": fte.role,
+        "editable": (fte.folder / "agent.yaml").exists(),
+        # agent-defined (editable):
+        "prompt": {
+            "role": ({"name": mp.role.name, "purpose": mp.role.purpose} if mp.role else None),
+            "protected_instructions": [
+                {"id": i.id, "text": i.text} for i in mp.protected_instructions
+            ],
+            "context": {"request": mp.context.request},
+            "rewriting": {
+                "enabled": mp.rewriting.enabled,
+                "allowed_operations": mp.rewriting.allowed_operations,
+            },
+        },
+        # fortress-granted bounds the agent config must stay within:
+        "permitted_context": prof.prompt.permitted_context,
+        "allowed_rewrite_operations": pol.allowed_rewrite_operations,
+        "max_protected_instructions": pol.max_protected_instructions,
+        # harness-enforced controls (read-only; the agent can never weaken these):
+        "fortress_controls": {
+            name: {"enabled": c.enabled, "action": c.action, "mandatory": c.mandatory}
+            for name, c in pol.controls().items()
+        },
+        "guardrail_profile": fte.guardrail_profile,
+    }
+
+
+@app.get("/api/ftes/{folder}/prompt")
+def get_agent_prompt(folder: str) -> dict:
+    """The agent's prompt guardrails + the Fortress bounds they must stay within."""
+    s = _settings()
+    reg = FTERegistry.discover(s)
+    fte = next((f for f in reg.all() if f.folder_name == folder), None)
+    if fte is None:
+        raise HTTPException(status_code=404, detail=f"no FTE folder '{folder}'")
+    return _prompt_view(fte, s)
+
+
+class AgentPromptRequest(BaseModel):
+    role: dict | None = None
+    protected_instructions: list[dict] = []
+    context: dict = {}
+    rewriting: dict = {}
+
+
+@app.put("/api/ftes/{folder}/prompt")
+def set_agent_prompt(folder: str, req: AgentPromptRequest) -> dict:
+    """Define agent-level prompt guardrails. Validated against the Fortress policy:
+    a config that contradicts/weakens the harness policy is REJECTED with a reason."""
+    from pydantic import ValidationError
+
+    from harness.fte.prompt_config import PromptConfig
+    from harness.guardrails.prompt.firewall import PromptFirewall
+
+    s = _settings()
+    reg = FTERegistry.discover(s)
+    fte = next((f for f in reg.all() if f.folder_name == folder), None)
+    if fte is None:
+        raise HTTPException(status_code=404, detail=f"no FTE folder '{folder}'")
+    agent_yaml = fte.folder / "agent.yaml"
+    if not agent_yaml.exists():
+        raise HTTPException(status_code=400, detail="this FTE has no editable agent.yaml")
+
+    prompt_dict = {k: v for k, v in req.model_dump().items() if v not in (None, [], {})}
+    # 1. schema validation (unknown fields rejected; the agent cannot express a
+    #    Fortress-control toggle - there is no such field).
+    try:
+        candidate = PromptConfig.model_validate(prompt_dict)
+    except ValidationError as exc:
+        return {"ok": False, "error": f"invalid agent prompt config:\n{exc}", "violations": []}
+
+    # 2. policy validation (must not contradict the harness policy).
+    prof = s.guardrail_profiles[fte.guardrail_profile]
+    pol = s.effective_prompt_policy(prof)
+    fw = PromptFirewall(
+        pol, prof, fte.role, candidate, permitted_context=prof.prompt.permitted_context
+    )
+    try:
+        template_text = fte.system_prompt_text()
+    except Exception:  # noqa: BLE001
+        template_text = ""
+    decision = fw.evaluate_build(template_text, template_text)
+    if not decision.allowed:
+        return {
+            "ok": False,
+            "error": decision.reason,
+            "violations": [
+                {"control": v.name, "reason": v.reason, "event": v.event}
+                for v in decision.violations
+            ],
+        }
+
+    # 3. persist to the portable agent.yaml (prompt block only).
+    _write_agent_prompt_block(agent_yaml, prompt_dict)
+    return {"ok": True, "folder": folder, "prompt": prompt_dict}
+
+
 @app.get("/api/prompt-security")
 def prompt_security() -> dict:
     """Fortress-enforced prompt-security controls (read-only; admin-controlled)."""

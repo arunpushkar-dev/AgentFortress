@@ -174,11 +174,14 @@ class PromptFirewall:
 
     # --- build phase: assemble the system prompt safely ---------------------- #
 
-    def build_system_prompt(self, base_system_text: str, template_text: str | None) -> str:
-        """Validate + assemble the FTE_SYSTEM segment, embedding locked instructions.
+    def evaluate_build(
+        self, base_system_text: str, template_text: str | None
+    ) -> PromptGuardrailDecision:
+        """Run the build-phase checks and RETURN the decision (does not raise).
 
-        Raises :class:`PromptFirewallError` (fail-closed) if the build-phase checks
-        deny - e.g. an unauthorized context variable in the template.
+        Used to validate an agent's prompt config against the Fortress policy -
+        e.g. when an administrator edits agent-level guardrails - so contradictions
+        can be reported with a precise reason instead of silently failing.
         """
         request = FirewallRequest(
             phase="build",
@@ -193,7 +196,15 @@ class PromptFirewall:
             fte_id=self.fte_id,
             locked_hash=self.locked_hash,
         )
-        decision = self.evaluate(request)
+        return self.evaluate(request)
+
+    def build_system_prompt(self, base_system_text: str, template_text: str | None) -> str:
+        """Validate + assemble the FTE_SYSTEM segment, embedding locked instructions.
+
+        Raises :class:`PromptFirewallError` (fail-closed) if the build-phase checks
+        deny - e.g. an unauthorized context variable in the template.
+        """
+        decision = self.evaluate_build(base_system_text, template_text)
         if not decision.allowed:
             raise PromptFirewallError(decision)
 

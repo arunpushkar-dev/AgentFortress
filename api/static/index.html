@@ -109,6 +109,20 @@
   .icons img{width:56px;height:56px;border-radius:50%;object-fit:cover}
   .icons .lbl{font-size:11px;color:var(--muted)}
   .modal .close{float:right;border:0;background:#eee;border-radius:8px;padding:6px 12px;cursor:pointer}
+
+  /* right-click context menu + guardrail editor */
+  .ctxmenu{position:fixed;background:#fff;border:1px solid var(--line);border-radius:10px;box-shadow:0 12px 34px rgba(0,0,0,.18);padding:6px;z-index:60;min-width:190px}
+  .ctxmenu button{display:flex;gap:8px;align-items:center;width:100%;text-align:left;border:0;background:#fff;padding:9px 12px;border-radius:8px;cursor:pointer;font-size:13px;color:var(--text)}
+  .ctxmenu button:hover{background:var(--hover)}
+  .enforced{background:#fafafd;border-left:3px solid var(--bad);border-radius:8px;padding:8px 12px;font-size:12.5px;color:#555;margin-bottom:12px}
+  .enforced .pill{background:#fdecef;color:#b1283e}
+  .section-title{font-weight:700;margin:14px 0 6px}
+  .alertbox{background:#fdecef;border:1px solid #f2c0c8;color:#b1283e;border-radius:8px;padding:10px;margin:8px 0;white-space:pre-wrap;font-size:12.5px}
+  .okbox{background:#e9f8ef;border:1px solid #bfe6cf;color:#1a7f47;border-radius:8px;padding:10px;margin:8px 0;font-size:12.5px}
+  .chk{display:flex;gap:6px;align-items:center;font-size:13px;margin:3px 0}
+  .pirow{display:flex;gap:8px;margin:6px 0}
+  .pirow input{flex:1}
+  .pirow .idf{flex:0 0 150px}
 </style>
 </head>
 <body>
@@ -168,6 +182,7 @@ function renderSide(){
         <div class="desc">${esc(roleDesc(a))}</div>
       </div></div>`);
     row.onclick=()=>{sel=a.folder;view='agent';renderSide();renderMain();};
+    row.oncontextmenu=(e)=>{e.preventDefault();openAgentMenu(e,a);};
     list.appendChild(row);
   });
 
@@ -294,6 +309,93 @@ function openIconPicker(a){
   });
   modal.querySelector('.close').onclick=()=>document.body.removeChild(modal);
   modal.onclick=(e)=>{if(e.target===modal)document.body.removeChild(modal);};
+  document.body.appendChild(modal);
+}
+
+/* ---------- right-click: agent-level guardrails ---------- */
+async function refreshAgents(){ AGENTS=await api('/api/ftes').catch(()=>AGENTS); }
+
+function openAgentMenu(e,a){
+  document.querySelectorAll('.ctxmenu').forEach(m=>m.remove());
+  const menu=el(`<div class="ctxmenu">
+    <button data-k="guard">🛡 Edit agent guardrails</button>
+    <button data-k="icon">🖼 Change icon</button>
+    <button data-k="chat">💬 Open chat</button></div>`);
+  menu.style.left=Math.min(e.clientX, window.innerWidth-210)+'px';
+  menu.style.top=Math.min(e.clientY, window.innerHeight-140)+'px';
+  menu.querySelector('[data-k="guard"]').onclick=()=>{menu.remove();openGuardrailEditor(a);};
+  menu.querySelector('[data-k="icon"]').onclick=()=>{menu.remove();openIconPicker(a);};
+  menu.querySelector('[data-k="chat"]').onclick=()=>{menu.remove();sel=a.folder;view='agent';renderSide();renderMain();};
+  document.body.appendChild(menu);
+  const close=(ev)=>{if(!menu.contains(ev.target)){menu.remove();document.removeEventListener('mousedown',close);}};
+  setTimeout(()=>document.addEventListener('mousedown',close),0);
+}
+
+async function openGuardrailEditor(a){
+  const cfg=await api(`/api/ftes/${encodeURIComponent(a.folder)}/prompt`);
+  const p=cfg.prompt||{};
+  const modal=el(`<div class="modal"><div class="box">
+    <button class="close">Close</button>
+    <h3>Agent guardrails — ${esc(a.icon||'')} ${esc(a.role)}</h3>
+    <div class="muted" style="margin-bottom:10px">Agent-defined. The Fortress validates on save; a setting that contradicts harness policy is rejected with a reason.</div>
+    <div class="enforced"><b>Harness-enforced (cannot be weakened):</b> ${
+      Object.entries(cfg.fortress_controls).filter(([,c])=>c.mandatory).map(([k])=>`<span class="pill">${esc((CONTROL_LABELS&&CONTROL_LABELS[k])||k)}</span>`).join(' ')
+    }</div>
+    <div id="alert"></div>
+    <div class="section-title">Role</div>
+    <div class="pirow"><input class="idf" id="rname" placeholder="role name" value="${esc(p.role?p.role.name:'')}"/>
+      <input id="rpurpose" placeholder="purpose (one line)" value="${esc(p.role?p.role.purpose:'')}"/></div>
+
+    <div class="section-title">Protected instructions <span class="muted">(immutable; untrusted content cannot override)</span></div>
+    <div id="pis"></div>
+    <button class="change" id="addpi" style="margin-top:6px">+ add instruction</button>
+
+    <div class="section-title">Requested context <span class="muted">(must be within profile '${esc(cfg.guardrail_profile)}')</span></div>
+    <div id="ctx">${
+      (cfg.permitted_context||[]).length
+      ? (cfg.permitted_context).map(c=>`<label class="chk"><input type="checkbox" value="${esc(c)}" ${((p.context&&p.context.request)||[]).includes(c)?'checked':''}/> ${esc(c)}</label>`).join('')
+      : '<span class="muted">This profile grants no requestable context.</span>'
+    }</div>
+
+    <div class="section-title">Prompt rewriting</div>
+    <label class="chk"><input type="checkbox" id="rwen" ${p.rewriting&&p.rewriting.enabled?'checked':''}/> enable domain rewriting</label>
+    <div id="rwops">${
+      (cfg.allowed_rewrite_operations||[]).map(o=>`<label class="chk"><input type="checkbox" value="${esc(o)}" ${((p.rewriting&&p.rewriting.allowed_operations)||[]).includes(o)?'checked':''}/> ${esc(o)}</label>`).join('')
+    }</div>
+
+    <div class="row" style="margin-top:14px"><button class="act" id="save">Save guardrails</button></div>
+    </div></div>`);
+
+  const pis=modal.querySelector('#pis');
+  const addPI=(id='',text='')=>{const r=el(`<div class="pirow"><input class="idf" placeholder="id" value="${esc(id)}"/><input placeholder="instruction text" value="${esc(text)}"/><button class="change rm">✕</button></div>`);r.querySelector('.rm').onclick=()=>r.remove();pis.appendChild(r);};
+  (p.protected_instructions||[]).forEach(i=>addPI(i.id,i.text));
+  modal.querySelector('#addpi').onclick=()=>addPI();
+
+  modal.querySelector('#save').onclick=async()=>{
+    const payload={};
+    const rn=modal.querySelector('#rname').value.trim();
+    if(rn) payload.role={name:rn, purpose:modal.querySelector('#rpurpose').value.trim()};
+    const pi=[...pis.querySelectorAll('.pirow')].map(r=>{const ins=r.querySelectorAll('input');return {id:ins[0].value.trim(),text:ins[1].value.trim()};}).filter(x=>x.id&&x.text);
+    if(pi.length) payload.protected_instructions=pi;
+    const ctx=[...modal.querySelectorAll('#ctx input:checked')].map(i=>i.value);
+    payload.context={request:ctx};
+    const en=modal.querySelector('#rwen').checked;
+    const ops=[...modal.querySelectorAll('#rwops input:checked')].map(i=>i.value);
+    payload.rewriting={enabled:en, allowed_operations:ops};
+
+    const alert=modal.querySelector('#alert'); alert.innerHTML='saving…';
+    const res=await api(`/api/ftes/${encodeURIComponent(a.folder)}/prompt`,{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
+    if(res.ok){
+      alert.innerHTML='<div class="okbox">Saved. Agent guardrails updated and validated against harness policy.</div>';
+      await refreshAgents(); renderSide();
+      setTimeout(()=>{modal.remove();},900);
+    }else{
+      const vs=(res.violations||[]).map(v=>`• [${esc(v.control)}] ${esc(v.reason)}`).join('\n');
+      alert.innerHTML=`<div class="alertbox"><b>Rejected — contradicts harness policy:</b>\n${esc(res.error||'')}${vs?'\n'+vs:''}</div>`;
+    }
+  };
+  modal.querySelector('.close').onclick=()=>modal.remove();
+  modal.onclick=(e)=>{if(e.target===modal)modal.remove();};
   document.body.appendChild(modal);
 }
 
