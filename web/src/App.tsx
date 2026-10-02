@@ -13,9 +13,17 @@ type Msg =
   | { who: "tool"; tool: string; allowed: boolean; text: string };
 
 const FORTRESS: [string, string][] = [
-  ["Guardrails", "🛡"], ["Interaction Matrix", "🔗"], ["Scope", "🎯"],
+  ["Prompt Security", "🧱"], ["Guardrails", "🛡"], ["Interaction Matrix", "🔗"], ["Scope", "🎯"],
   ["Audit", "📜"], ["Evals", "🧪"], ["Import", "📦"],
 ];
+
+const CONTROL_LABELS: Record<string, string> = {
+  hidden_prompt_detection: "Hidden Prompt Detection", policy_injection: "Policy Injection Detection",
+  jailbreak_detection: "Jailbreak Detection", system_prompt_isolation: "System Prompt Isolation",
+  instruction_locking: "Instruction Locking", context_boundaries: "Context Boundary Enforcement",
+  role_separation: "Role Separation", prompt_rewriting: "Prompt Rewriting Validation",
+  template_validation: "Prompt Template Validation",
+};
 
 export default function App() {
   const [ftes, setFtes] = useState<Fte[]>([]);
@@ -210,6 +218,8 @@ function FortressView({ name }: { name: string }) {
     (load[name] || (async () => null))().then(setData).catch(() => setData(null));
   }, [name]);
 
+  if (name === "Prompt Security") return <PromptSecurity />;
+
   return (
     <div className="p-6 overflow-y-auto">
       <h2 className="text-lg font-semibold mb-3.5">{name}</h2>
@@ -225,6 +235,44 @@ function FortressView({ name }: { name: string }) {
       {name === "Audit" && <AuditView data={data} />}
       {name === "Evals" && <Table head={["case", "result", "detail"]} rows={(data || []).map((c: any) => [c.name, c.passed ? "PASS" : "FAIL", c.detail])} />}
       {name === "Import" && <ImportView />}
+    </div>
+  );
+}
+
+function PromptSecurity() {
+  const [ps, setPs] = useState<any>(null);
+  const [ftes, setFtes] = useState<Fte[]>([]);
+  useEffect(() => {
+    API.promptSecurity().then(setPs).catch(() => setPs(null));
+    API.ftes().then(setFtes).catch(() => setFtes([]));
+  }, []);
+  if (!ps) return <div className="p-6">loading…</div>;
+  return (
+    <div className="p-6 overflow-y-auto">
+      <h2 className="text-lg font-semibold mb-3.5">Prompt Security</h2>
+      <div className="bg-[#fafafd] border border-[#e6e6ea] border-l-4 border-l-[#d1435b] rounded-xl p-3.5 mb-4">
+        <b>Fortress Controls</b>{" "}
+        <span className="text-[11px] bg-[#efeff4] rounded-full px-2 py-0.5">enforced · administrator-controlled</span>
+        <div className="text-[#8a8a90] text-sm mt-1 mb-2">
+          Mandatory controls cannot be disabled by an agent or a profile. Master: {ps.enabled ? "enabled" : "disabled"} · fail-closed: {String(ps.fail_closed)}
+        </div>
+        <Table head={["control", "status", "action", "mandatory"]}
+          rows={Object.entries(ps.controls).map(([k, c]: any) => [
+            CONTROL_LABELS[k] || k, c.enabled ? "✓ on" : "✗ off", c.action, c.mandatory ? "🔒 yes" : "no",
+          ])} />
+      </div>
+      <div className="bg-[#fafafd] border border-[#e6e6ea] border-l-4 border-l-[#6c5cf0] rounded-xl p-3.5">
+        <b>Agent Configuration</b>{" "}
+        <span className="text-[11px] bg-[#efeff4] rounded-full px-2 py-0.5">agent-defined · requests</span>
+        <div className="text-[#8a8a90] text-sm mt-1 mb-2">The agent declares; the Fortress decides. Requested context must be a subset of what the profile permits.</div>
+        <Table head={["agent", "role", "protected instructions", "requested context", "rewrite ops"]}
+          rows={ftes.map((f: any) => [
+            `${f.icon || ""} ${f.role}`, f.prompt?.role || "",
+            (f.prompt?.protected_instructions || []).join(", ") || "none",
+            (f.prompt?.requested_context || []).join(", ") || "none",
+            (f.prompt?.rewriting?.enabled ? f.prompt.rewriting.allowed_operations : []).join(", ") || "—",
+          ])} />
+      </div>
     </div>
   );
 }

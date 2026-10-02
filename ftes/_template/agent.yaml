@@ -52,3 +52,25 @@ memory:
 resources:
   max_tokens_per_session: 200000
   max_wall_clock_seconds: 900
+
+# ---------------------------------------------------------------------------
+# prompt:  (OPTIONAL) FTE-owned prompt declarations. The agent DECLARES/REQUESTS;
+# the Fortress Prompt Firewall ENFORCES. Nothing here can weaken a Fortress
+# control, disable a guardrail, escalate the role, widen authorization, or mark
+# untrusted content as trusted - those knobs do not exist at this layer.
+# Omit the whole block to accept secure defaults. See docs/PROMPT_GUARDRAILS.md.
+# ---------------------------------------------------------------------------
+# prompt:
+#   role:
+#     name: template_role                 # descriptive label; cannot escalate privilege
+#     purpose: >
+#       One line describing the outcome this agent owns.
+#   protected_instructions:               # core instructions the Fortress locks + hashes;
+#     - id: stay_in_scope                 # untrusted content can never override these.
+#       text: Never operate outside the authorized scope.
+#   context:
+#     request:                            # context the FTE REQUESTS; must be a subset of the
+#       - engagement_scope                # guardrail profile's prompt.permitted_context.
+#   rewriting:
+#     enabled: false                      # the Fortress decides whether rewriting is allowed;
+#     allowed_operations: []              # requested ops must be in the Fortress-allowed set.

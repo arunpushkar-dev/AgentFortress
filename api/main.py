@@ -154,6 +154,8 @@ def ftes() -> list[dict]:
     for fte in reg.all():
         state = fte.persisted_state()
         icon_file = assigned.get(fte.folder_name)
+        mp = fte.manifest.prompt
+        prof = s.guardrail_profiles[fte.guardrail_profile]
         out.append(
             {
                 "folder": fte.folder_name,
@@ -167,9 +169,42 @@ def ftes() -> list[dict]:
                 "callable_by_peers": fte.manifest.collaboration.callable_by_peers,
                 "may_call": fte.manifest.collaboration.may_call,
                 "backend": (f"{state.backend}:{state.model}" if state else None),
+                # FTE-owned prompt declarations (what the agent asked for).
+                "prompt": {
+                    "role": (mp.role.name if mp.role else fte.role),
+                    "template": fte.manifest.context.system_prompt,
+                    "protected_instructions": [i.id for i in mp.protected_instructions],
+                    "requested_context": mp.context.request,
+                    "permitted_context": prof.prompt.permitted_context,
+                    "rewriting": {
+                        "enabled": mp.rewriting.enabled,
+                        "allowed_operations": mp.rewriting.allowed_operations,
+                    },
+                },
             }
         )
     return out
+
+
+@app.get("/api/prompt-security")
+def prompt_security() -> dict:
+    """Fortress-enforced prompt-security controls (read-only; admin-controlled)."""
+    p = _settings().prompt_security
+    return {
+        "version": p.version,
+        "enabled": p.enabled,
+        "fail_closed": p.fail_closed,
+        "controls": {
+            name: {"enabled": c.enabled, "action": c.action, "mandatory": c.mandatory}
+            for name, c in p.controls().items()
+        },
+        "limits": {
+            "max_template_chars": p.max_template_chars,
+            "max_protected_instructions": p.max_protected_instructions,
+        },
+        "allowed_rewrite_operations": p.allowed_rewrite_operations,
+        "redact_prompts_in_audit": p.redact_prompts_in_audit,
+    }
 
 
 @app.get("/api/icons")

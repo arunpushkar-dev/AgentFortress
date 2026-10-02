@@ -86,6 +86,12 @@ AgentFortress ships with a built-in **Manager** — the default agent you talk t
 
 ---
 
+## Prompt Firewall (prompt security)
+
+Beyond the action-level guardrail engine, a Fortress-owned **Prompt Firewall** (`harness/guardrails/prompt/`) governs prompt construction and everything that reaches the model - deterministically, before every model call. The FTE *declares* its role, template, protected instructions, requested context and rewrite ops (an optional `prompt:` block in its portable `agent.yaml`); the Fortress *enforces* trust boundaries, instruction locking, role separation, context limits, and injection/jailbreak/policy detection via `settings/guardrails/prompt.yaml`. An FTE can never weaken a mandatory control. See [`docs/PROMPT_GUARDRAILS.md`](docs/PROMPT_GUARDRAILS.md).
+
+---
+
 ## Repository layout
 
 | Path | What lives here |

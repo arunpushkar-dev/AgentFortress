@@ -58,3 +58,31 @@ wins, then needs_approval, then allow, else deny** (fail-closed).
   govern delegation, and every decision is audited.
 - `agentfortress evals` — the red-team eval harness (extend with MITRE ATLAS cases).
 - `agentfortress audit` — inspect the immutable decision ledger.
+
+## Prompt governance (the Prompt Firewall)
+
+A dedicated, Fortress-owned subsystem (`harness/guardrails/prompt/`) governs how
+prompts are built and what reaches the model. It is a clean extension of the
+guardrail engine: same `allow / deny / needs_approval` decisions, same fail-closed
+rule, same audit ledger. It runs before **every** model call (Manager,
+specialists, A2A-delegated agents) and is enforced in code, not by asking the
+model to behave. See [`docs/PROMPT_GUARDRAILS.md`](PROMPT_GUARDRAILS.md).
+
+| Prompt risk | Control | Where |
+|-------------|---------|-------|
+| Hidden/injected instructions in untrusted content (ASI01/LLM01) | hidden-prompt detection | `prompt/injection.py` |
+| Data posing as policy/authority | policy-injection detection | `prompt/policy.py` |
+| Jailbreak / control override (ASI09/10) | jailbreak detection | `prompt/jailbreak.py` |
+| Role escalation via prompting (ASI03) | role separation (role bound to registry) | `prompt/role_separation.py` |
+| Override of core instructions | instruction locking (hash + immutable) | `prompt/instruction_lock.py` |
+| Cross-session / cross-agent / unauthorized context | context boundary (requested ⊆ permitted) | `prompt/context_boundary.py` |
+| Lower-trust overriding higher-trust segments | system-prompt isolation + trust hierarchy | `prompt/system_isolation.py`, `prompt/models.py` |
+| Malicious/unauthorized templates | template validation (fail-closed) | `prompt/template_validation.py` |
+| Unsafe prompt rewriting | rewriting validation (allowed ops only) | `prompt/rewriting.py` |
+
+Ownership: the FTE **declares** (role, template, protected instructions, requested
+context, rewrite ops) in its portable `agent.yaml`; the Fortress **enforces** via
+`settings/guardrails/prompt.yaml` (mandatory, tighten-only down the precedence
+chain: Fortress → profile → FTE → session). An FTE cannot disable or weaken a
+mandatory control — there is no field for it, and a profile that tries is rejected
+at load.

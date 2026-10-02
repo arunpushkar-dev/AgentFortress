@@ -14,6 +14,7 @@ export const API = {
   scope: () => get("/api/scope"),
   authorize: (target: string) => post("/api/scope", { target }),
   evals: () => get("/api/evals"),
+  promptSecurity: () => get("/api/prompt-security"),
   validate: (yaml: string) => post("/api/ftes/validate", { yaml }),
   run: (fte: string, task: string) => post("/api/session/run", { fte, task }),
 };

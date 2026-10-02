@@ -126,11 +126,12 @@
 
 <script>
 const api=(p,o)=>fetch(p,o).then(r=>r.json());
-const el=(h)=>{const d=document.createElement('div');d.innerHTML=h.trim();return d.firstElementChild;};
+// Use a <template> so fragments like <tr>/<td> parse correctly (a <div> would drop them).
+const el=(h)=>{const t=document.createElement('template');t.innerHTML=h.trim();return t.content.firstElementChild;};
 const esc=(s)=>String(s??'').replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]));
 
 const FORTRESS=[
-  ['Guardrails','🛡'],['Interaction Matrix','🔗'],['Scope','🎯'],
+  ['Prompt Security','🧱'],['Guardrails','🛡'],['Interaction Matrix','🔗'],['Scope','🎯'],
   ['Audit','📜'],['Evals','🧪'],['Import','📦'],
 ];
 let AGENTS=[], ICONS=[], sel=null, view='agent', threads={};
@@ -301,11 +302,48 @@ function fortressView(name){
   const wrap=el('<div class="view"></div>');
   wrap.innerHTML=`<h2>${esc(name)}</h2><p class="muted">loading…</p>`;
   const load={
+    'Prompt Security':promptSecView,
     'Guardrails':guardView,'Interaction Matrix':matrixView,'Scope':scopeView,
     'Audit':auditView,'Evals':evalsView,'Import':importView,
   }[name];
   load(wrap).catch(e=>wrap.innerHTML=`<h2>${esc(name)}</h2><p class="deny">error: ${esc(e.message)}</p>`);
   return wrap;
+}
+const CONTROL_LABELS={
+  hidden_prompt_detection:'Hidden Prompt Detection', policy_injection:'Policy Injection Detection',
+  jailbreak_detection:'Jailbreak Detection', system_prompt_isolation:'System Prompt Isolation',
+  instruction_locking:'Instruction Locking', context_boundaries:'Context Boundary Enforcement',
+  role_separation:'Role Separation', prompt_rewriting:'Prompt Rewriting Validation',
+  template_validation:'Prompt Template Validation',
+};
+async function promptSecView(w){
+  const ps=await api('/api/prompt-security');
+  const ftes=await api('/api/ftes');
+  w.innerHTML='<h2>Prompt Security</h2>';
+  // Fortress-enforced controls (read-only, administrator-controlled).
+  const fc=el(`<div class="card" style="border-left-color:#d1435b">
+    <b>Fortress Controls</b> <span class="pill">enforced · administrator-controlled</span>
+    <div class="muted" style="margin:4px 0 10px">Mandatory controls cannot be disabled by an agent or a profile.
+      Master: ${ps.enabled?'enabled':'disabled'} · fail-closed: ${ps.fail_closed}</div></div>`);
+  const t=el('<table><thead><tr><th>control</th><th>status</th><th>action</th><th>mandatory</th></tr></thead><tbody></tbody></table>');
+  Object.entries(ps.controls).forEach(([k,c])=>t.querySelector('tbody').appendChild(el(
+    `<tr><td>${esc(CONTROL_LABELS[k]||k)}</td>
+      <td class="${c.enabled?'allow':'deny'}">${c.enabled?'✓ on':'✗ off'}</td>
+      <td>${esc(c.action)}</td>
+      <td>${c.mandatory?'🔒 yes':'no'}</td></tr>`)));
+  fc.appendChild(t); w.appendChild(fc);
+
+  // Agent-declared configuration (what each FTE requests; the Fortress grants).
+  const ac=el(`<div class="card"><b>Agent Configuration</b> <span class="pill">agent-defined · requests</span>
+    <div class="muted" style="margin:4px 0 10px">The agent declares; the Fortress decides. Requested context must be a subset of what the profile permits.</div></div>`);
+  const at=el('<table><thead><tr><th>agent</th><th>role</th><th>protected instructions</th><th>requested context</th><th>rewrite ops</th></tr></thead><tbody></tbody></table>');
+  ftes.forEach(f=>{const p=f.prompt||{};at.querySelector('tbody').appendChild(el(
+    `<tr><td>${esc(f.icon||'')} ${esc(f.role)}</td>
+      <td>${esc(p.role||'')}</td>
+      <td>${(p.protected_instructions||[]).map(esc).join(', ')||'<span class="muted">none</span>'}</td>
+      <td>${(p.requested_context||[]).map(esc).join(', ')||'<span class="muted">none</span>'}</td>
+      <td>${(p.rewriting&&p.rewriting.enabled?(p.rewriting.allowed_operations||[]):[]).map(esc).join(', ')||'<span class="muted">—</span>'}</td></tr>`));});
+  ac.appendChild(at); w.appendChild(ac);
 }
 async function guardView(w){const ps=await api('/api/guardrails');w.innerHTML='<h2>Guardrail profiles</h2>';
   ps.forEach(p=>w.appendChild(el(`<div class="card"><b>${esc(p.name)}</b><div class="muted">${esc(p.description)}</div>

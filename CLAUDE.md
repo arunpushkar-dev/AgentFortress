@@ -39,6 +39,26 @@ Two worlds, kept strictly apart:
 - **Every decision is audit-logged** to the append-only ledger (`harness/observability/audit.py`).
 - Checks live in `harness/guardrails/checks/` — **one module per OWASP control family**, each abstaining (returns `None`) on action kinds it doesn't own. To add enforcement: write a check that abstains on non-matching kinds, then append it to `DEFAULT_CHECKS` in `engine.py`. Nothing else changes.
 
+### The Prompt Firewall (`harness/guardrails/prompt/`)
+
+A Fortress-owned subsystem layered on the guardrail engine (same `allow/deny/
+needs_approval`, fail-closed, audited). The FTE **declares** prompt config
+(optional `prompt:` block on the manifest, defined in `harness/fte/prompt_config.py`
+— role, template, protected_instructions, requested context, rewrite ops); the
+Fortress **enforces** via `settings/guardrails/prompt.yaml` → `Settings.prompt_security`.
+Two enforcement points, so every model call is governed: `build_agent` runs the
+**build phase** (`PromptFirewall.build_system_prompt` — template validation,
+context-boundary, role binding, instruction locking; raises `PromptFirewallError`
+fail-closed) and `ReActAgent.run_iter` runs the **turn phase**
+(`inspect_turn` before each `llm.chat`). Precedence is tighten-only: Fortress →
+profile (`GuardrailProfile.prompt`) → FTE → session; a profile that weakens a
+mandatory control is rejected at load. Trust is assigned from a component's
+**source**, never its content (`prompt/models.py`). Add a new control as a
+`prompt/<name>.py` check + entry in `firewall.ALL_CHECKS`. The package `__init__`
+is deliberately light (no `firewall` import) so `config` can load the policy
+without a cycle — import the firewall from its submodule. Full docs:
+`docs/PROMPT_GUARDRAILS.md`.
+
 ### `harness/runtime.py` is the assembly point (and the cycle boundary)
 
 `build_agent()` is the **only** place that wires an FTE into a runnable: profile → `SessionGuard` → `ReActAgent` with the guard as its tool gate, tools registry, context builder, observation sanitizer, memory, sandbox, broker, and observer. `build_broker()` wires the A2A broker with a per-role agent factory. Nothing under `harness/` imports `runtime.py` — that's deliberate, so `runtime` can import everything without cycles. Keep it that way. Related cycle-avoidance already in place: `observability/audit.py` computes its own repo root (doesn't import `config`); `config.py` lazy-imports `guardrails.profiles`; `fte/registry.py` lazy-imports `fte/manager.py`.
