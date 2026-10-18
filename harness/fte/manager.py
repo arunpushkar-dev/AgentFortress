@@ -101,11 +101,17 @@ class BuiltinManagerFTE(FTE):
         return []
 
 
-def roster_markdown(ftes: list[FTE]) -> str:
-    """Render the current team as a roster the Manager can read (its 'knowledge')."""
+def roster_markdown(ftes: list[FTE], imported: list[dict] | None = None) -> str:
+    """Render the current team as a roster the Manager can read (its 'knowledge').
+
+    ``imported`` (optional) lists approved **imported** agents — external programs
+    governed from the outside — that the Manager may also activate. Each entry is a
+    plain dict ({token, purpose, runtime?/framework?}); the harness layer supplies
+    them so this module stays free of any onboarding import.
+    """
     lines = ["# Team roster (the agents currently in this harness)"]
     others = [f for f in ftes if f.role != MANAGER_ROLE]
-    if not others:
+    if not others and not imported:
         lines.append(
             "- (No specialist agents are present yet. Ask the operator to add one by "
             "copying ftes/_template/; you will then know about it automatically.)"
@@ -119,6 +125,21 @@ def roster_markdown(ftes: list[FTE]) -> str:
             f"- {f.icon} **{f.role}** ({callable_note}) - {intent} "
             f"[tools: {', '.join(f.manifest.tools.allow) or 'none'}]"
         )
+    if imported:
+        lines.append("")
+        lines.append("## Imported agents (external programs, governed & run in the secure sandbox)")
+        lines.append(
+            "You can activate these the same way — `delegate` with the exact token shown "
+            "in bold. Each one is an external program, so the Fortress runs it once in an "
+            "isolated sandbox (no internet, no real keys, source never changed) with your "
+            "task as its input and returns whatever it produced."
+        )
+        for im in imported:
+            env = im.get("runtime") or im.get("framework") or "external"
+            lines.append(
+                f"- 📦 **{im['token']}** (callable) - {im.get('purpose', 'imported agent')} "
+                f"[runtime: {env}]"
+            )
     return "\n".join(lines)
 
 

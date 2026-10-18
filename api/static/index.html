@@ -4,12 +4,18 @@
 <meta charset="utf-8"/>
 <meta name="viewport" content="width=device-width, initial-scale=1"/>
 <title>AgentFortress</title>
+<link rel="icon" type="image/png" href="/static/brand.png?v=2"/>
+<link rel="apple-touch-icon" href="/static/brand.png?v=2"/>
 <style>
   :root{
-    --bg:#ffffff; --sidebar:#f6f6f8; --hover:#ececf1; --sel:#e7e7fb;
-    --text:#111114; --muted:#8a8a90; --line:#e6e6ea;
-    --in:#eaeaec; --out:#111114; --accent:#6c5cf0; --accentSoft:#ece9ff;
-    --good:#1a9e5c; --bad:#d1435b; --warn:#b7791f;
+    /* Brand palette — drawn from the AgentFortress shield (teal → azure → violet) */
+    --teal:#35cdb3; --azure:#3f9bf2; --violet:#b49cf0; --azureDeep:#2f6fe0;
+    --brandGrad:linear-gradient(135deg,#35cdb3 0%,#3f9bf2 52%,#b49cf0 100%);
+    --brandGradSoft:linear-gradient(135deg,#eafaf6 0%,#eef4fe 52%,#f4effc 100%);
+    --bg:#ffffff; --sidebar:#f6f8fb; --hover:#eaf1f7; --sel:#e7eefc;
+    --text:#14161c; --muted:#7e8591; --line:#e5e9f0;
+    --in:#eef1f6; --out:#14161c; --accent:#3f7bef; --accentSoft:#eaf1fe;
+    --good:#13a06a; --bad:#d1435b; --warn:#b7791f;
   }
   *{box-sizing:border-box}
   html,body{height:100%}
@@ -18,11 +24,14 @@
   .app{display:flex;height:100vh;overflow:hidden}
 
   /* ---------- left sidebar ---------- */
-  .side{width:320px;min-width:280px;background:var(--sidebar);border-right:1px solid var(--line);
+  .side{position:relative;width:320px;min-width:280px;background:var(--sidebar);border-right:1px solid var(--line);
         display:flex;flex-direction:column}
+  .side::before{content:"";position:absolute;top:0;left:0;right:0;height:3px;background:var(--brandGrad)}
   .side .top{padding:14px 14px 8px}
-  .brand{display:flex;align-items:center;gap:8px;font-weight:700;font-size:15px;margin-bottom:10px;padding:0 4px}
-  .brand .sub{font-weight:400;color:var(--muted);font-size:12px}
+  .brand{display:flex;align-items:center;gap:10px;font-weight:800;font-size:16px;margin-bottom:12px;padding:2px 4px}
+  .brand img{width:30px;height:30px;object-fit:contain;filter:drop-shadow(0 2px 5px rgba(63,123,239,.28))}
+  .brand .wm{background:var(--brandGrad);-webkit-background-clip:text;background-clip:text;color:transparent;letter-spacing:-.2px}
+  .brand .sub{font-weight:500;color:var(--muted);font-size:11.5px;-webkit-text-fill-color:var(--muted)}
   .search{width:100%;border:0;background:#ececf0;border-radius:10px;padding:9px 12px;font-size:13px;color:var(--text)}
   .search::placeholder{color:#9a9aa0}
   .list{flex:1;overflow-y:auto;padding:6px 8px}
@@ -30,7 +39,7 @@
   .agent{display:flex;gap:11px;align-items:center;padding:9px 10px;border-radius:12px;cursor:pointer}
   .agent:hover{background:var(--hover)}
   .agent.sel{background:var(--sel)}
-  .avatar{width:40px;height:40px;border-radius:50%;flex:0 0 40px;object-fit:cover;background:#dcdce4;
+  .avatar{width:40px;height:40px;border-radius:50%;flex:0 0 40px;object-fit:cover;background:var(--brandGradSoft);
           display:flex;align-items:center;justify-content:center;font-size:20px;overflow:hidden}
   .agent .meta{flex:1;min-width:0}
   .agent .name{font-weight:600;font-size:14px;display:flex;justify-content:space-between;gap:6px}
@@ -42,7 +51,7 @@
   .foot .nav.sel{background:var(--sel)}
   .foot .nav .ic{width:22px;text-align:center}
   .foot .user{display:flex;gap:10px;align-items:center;padding:8px 12px;color:var(--muted)}
-  .foot .user .dot{width:26px;height:26px;border-radius:50%;background:var(--accent);color:#fff;display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:700}
+  .foot .user .dot{width:26px;height:26px;border-radius:50%;background:var(--brandGrad);color:#fff;display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:700}
 
   /* ---------- main panel ---------- */
   .main{flex:1;display:flex;flex-direction:column;min-width:0}
@@ -58,7 +67,7 @@
   .rnav{display:flex;gap:6px;overflow-x:auto;padding:10px 16px;border-bottom:1px solid var(--line);background:#fbfbfd}
   .rtab{white-space:nowrap;border:1px solid var(--line);background:#fff;border-radius:999px;padding:7px 13px;font-size:13px;cursor:pointer;color:var(--text);display:flex;gap:6px;align-items:center}
   .rtab:hover{background:var(--hover)}
-  .rtab.sel{background:var(--accent);color:#fff;border-color:var(--accent)}
+  .rtab.sel{background:var(--brandGrad);color:#fff;border-color:transparent;box-shadow:0 2px 8px rgba(63,123,239,.25)}
   .content{flex:1;display:flex;flex-direction:column;min-height:0}
   .content > .view{flex:1;overflow-y:auto}
 
@@ -81,7 +90,8 @@
   .composer{border-top:1px solid var(--line);padding:12px 20px;display:flex;gap:10px;align-items:center}
   .composer .plus{width:34px;height:34px;border-radius:50%;border:1px solid var(--line);background:#fff;cursor:pointer;font-size:18px;color:#666}
   .composer input{flex:1;border:1px solid var(--line);border-radius:20px;padding:10px 16px;font-size:14px;outline:none}
-  .composer .send{width:38px;height:38px;border-radius:50%;border:0;background:var(--accent);color:#fff;cursor:pointer;font-size:16px}
+  .composer .send{width:38px;height:38px;border-radius:50%;border:0;background:var(--brandGrad);color:#fff;cursor:pointer;font-size:16px;box-shadow:0 2px 8px rgba(63,123,239,.3)}
+  .composer input:focus{border-color:var(--accent);box-shadow:0 0 0 3px var(--accentSoft)}
   .composer .send:disabled{opacity:.5}
 
   /* ---------- fortress views (tables/cards) ---------- */
@@ -145,6 +155,11 @@
   .prog .line.done{color:var(--good)}
   .rk{display:inline-block;font-size:11px;font-weight:700;padding:2px 8px;border-radius:20px}
   .rk.STANDARD{background:#e9f8ef;color:#1a7f47} .rk.RESTRICTED{background:#fff4e5;color:#b7791f} .rk.CRITICAL{background:#fdecef;color:#b1283e}
+  /* presence indicator: active/running (green) vs inactive/not running (grey) */
+  .sdot{display:inline-block;width:9px;height:9px;border-radius:50%;flex:0 0 9px}
+  .sdot.on{background:#1a7f47;box-shadow:0 0 0 3px #e9f8ef}
+  .sdot.off{background:#b9b9c0;box-shadow:0 0 0 3px #efeff2}
+  .agent .name .nm{display:inline-flex;gap:7px;align-items:center;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   .revgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:12px;margin-top:8px}
   .revgrid .cell{background:#fff;border:1px solid var(--line);border-radius:12px;padding:12px}
   .revgrid .cell h4{margin:0 0 8px;font-size:13px}
@@ -155,7 +170,7 @@
 <div class="app">
   <aside class="side">
     <div class="top">
-      <div class="brand">🏰 AgentFortress <span class="sub">· the fortress</span></div>
+      <div class="brand"><img src="/static/brand.png?v=2" alt="AgentFortress"/><span class="wm">AgentFortress</span> <span class="sub">· the fortress</span></div>
       <input class="search" id="search" placeholder="Search"/>
     </div>
     <div class="list" id="agentlist"></div>
@@ -207,6 +222,9 @@ async function boot(){
   document.getElementById('search').addEventListener('input',renderSide);
 }
 
+// presence dot: active/running (model configured / READY) vs inactive/not running.
+function statusDot(active,label){return `<span class="sdot ${active?'on':'off'}" title="${esc(label)}"></span>`;}
+
 function renderSide(){
   const q=(document.getElementById('search').value||'').toLowerCase();
   const list=document.getElementById('agentlist');
@@ -214,10 +232,12 @@ function renderSide(){
   AGENTS.filter(a=>!q||a.role.toLowerCase().includes(q)||(a.intent||'').toLowerCase().includes(q))
    .forEach(a=>{
     const badge=a.role==='Manager'?'orchestrator':a.guardrail_profile;
+    const active=!!a.backend;
+    const dot=statusDot(active,active?`Active · running on ${a.backend}`:'Inactive · no model configured — right-click → Configure model');
     const row=el(`<div class="agent ${view==='agent'&&sel===a.folder?'sel':''}">
       ${avatar(a)}
       <div class="meta">
-        <div class="name">${esc(a.role)} <span class="time" ${a.role==='Manager'?'style="color:var(--accent);font-weight:600"':''}>${esc(badge)}</span></div>
+        <div class="name"><span class="nm">${dot}${esc(a.role)}</span> <span class="time" ${a.role==='Manager'?'style="color:var(--accent);font-weight:600"':''}>${esc(badge)}</span></div>
         <div class="desc">${esc(roleDesc(a))}</div>
       </div></div>`);
     row.onclick=()=>{sel=a.folder;view='agent';renderSide();renderMain();};
@@ -232,12 +252,14 @@ function renderSide(){
     imp.forEach(a=>{
       const ava = a.icon_url
         ? `<img src="${esc(a.icon_url)}" style="width:34px;height:34px;flex:0 0 34px;border-radius:50%;object-fit:cover" alt=""/>`
-        : `<div style="width:34px;height:34px;flex:0 0 34px;display:flex;align-items:center;justify-content:center;font-size:19px;background:#f0f0f4;border-radius:9px">📦</div>`;
+        : `<div style="width:34px;height:34px;flex:0 0 34px;display:flex;align-items:center;justify-content:center;font-size:19px;background:var(--brandGradSoft);border-radius:9px">📦</div>`;
+      const active=(a.status||'').toUpperCase()==='READY';
+      const dot=statusDot(active,active?'Active · approved & ready to run':`Inactive · ${a.status||'not running'}`);
       const row=el(`<div class="agent">
         ${ava}
         <div class="meta">
-          <div class="name">${esc(a.agent_id)} <span class="time rk ${esc(a.risk||'STANDARD')}" style="padding:1px 7px">${esc(a.risk||'-')}</span></div>
-          <div class="desc">${esc(a.framework||a.runtime||'agent')} · ${esc(a.status)}</div>
+          <div class="name"><span class="nm">${dot}${esc(a.agent_id)}</span> <span class="time rk ${esc(a.risk||'STANDARD')}" style="padding:1px 7px">${esc(a.risk||'-')}</span></div>
+          <div class="desc">${esc(a.framework||a.runtime||'agent')}</div>
         </div></div>`);
       row.onclick=()=>{ pendingImport=a.agent_id; view='Import Agent'; renderSide(); renderMain(); };
       row.oncontextmenu=(e)=>{e.preventDefault();openImportedMenu(e,a);};
@@ -390,6 +412,7 @@ function openAgentMenu(e,a){
   const delBtn = canDelete ? '<button data-k="delete" class="danger">🗑 Delete agent</button>' : '';
   const menu=el(`<div class="ctxmenu">
     <button data-k="model">⚙️ Configure model</button>
+    <button data-k="sysprompt">📝 System prompt</button>
     <button data-k="guard">🧱 Edit prompt guardrails</button>
     <button data-k="output">📤 Edit output contract</button>
     <button data-k="icon">🖼 Change icon</button>
@@ -398,6 +421,7 @@ function openAgentMenu(e,a){
   menu.style.left=Math.min(e.clientX, window.innerWidth-210)+'px';
   menu.style.top=Math.min(e.clientY, window.innerHeight-240)+'px';
   menu.querySelector('[data-k="model"]').onclick=()=>{menu.remove();openModelConfig(a);};
+  menu.querySelector('[data-k="sysprompt"]').onclick=()=>{menu.remove();openSystemPrompt(a);};
   menu.querySelector('[data-k="guard"]').onclick=()=>{menu.remove();openGuardrailEditor(a);};
   menu.querySelector('[data-k="output"]').onclick=()=>{menu.remove();openOutputEditor(a);};
   menu.querySelector('[data-k="icon"]').onclick=()=>{menu.remove();openIconPicker(a);};
@@ -567,6 +591,47 @@ async function renderModelConfig(o){
   const clearBtn=modal.querySelector('#clear');
   if(clearBtn) clearBtn.onclick=async()=>{ await api(`${o.base}`,{method:'DELETE'}); await o.onSaved(); modal.remove(); };
   modal.querySelector('.close').onclick=()=>modal.remove();
+  dismissable(modal);
+  document.body.appendChild(modal);
+}
+
+/* ---------- right-click: view / edit the agent's system prompt ---------- */
+async function openSystemPrompt(a){
+  let d; try{ d=await api(`/api/ftes/${encodeURIComponent(a.folder)}/system-prompt`); }
+  catch(err){ toast('Could not load system prompt: '+esc(String(err&&err.message||err)),false); return; }
+  const ro = !d.editable;
+  const modal=el(`<div class="modal"><div class="box" style="max-width:760px">
+    <button class="close">Close</button>
+    <h3>📝 System prompt — ${esc(a.icon||'')} ${esc(a.role)}</h3>
+    <div class="muted" style="margin-bottom:10px">
+      This is the agent's instruction template (<code>ftes/${esc(a.folder)}/${esc(d.path||'system_prompt.md')}</code>).
+      ${ro?'This agent is synthesized and has no editable file on disk — view only.'
+          :'Edit and save to change how the agent behaves. On save it is validated through the Prompt Firewall (same policy that governs every model call); a prompt that would be rejected at build time is not saved.'}
+      The live team roster is appended automatically at run time — you don’t paste it here.
+    </div>
+    <textarea id="sptext" ${ro?'readonly':''} spellcheck="false"
+      style="width:100%;min-height:360px;font-family:ui-monospace,Menlo,Consolas,monospace;font-size:12.5px;line-height:1.5;padding:12px;border:1px solid var(--line);border-radius:10px;resize:vertical;white-space:pre"></textarea>
+    <div class="muted" style="margin-top:6px"><span id="spcount"></span> · limit ${d.max_chars} chars</div>
+    <div id="sperr"></div>
+    <div class="row" style="margin-top:12px;display:flex;gap:10px">
+      ${ro?'':'<button class="act" id="spsave">Save system prompt</button>'}
+      <button class="change" id="spclose">Close</button>
+    </div></div></div>`);
+  const ta=modal.querySelector('#sptext'); ta.value=d.text||'';
+  const cnt=modal.querySelector('#spcount');
+  const upd=()=>{cnt.textContent=ta.value.length+' chars';}; upd(); ta.addEventListener('input',upd);
+  modal.querySelector('#spclose').onclick=()=>modal.remove();
+  modal.querySelector('.close').onclick=()=>modal.remove();
+  if(!ro){
+    modal.querySelector('#spsave').onclick=async()=>{
+      const err=modal.querySelector('#sperr'); err.innerHTML='saving…';
+      try{
+        const r=await api(`/api/ftes/${encodeURIComponent(a.folder)}/system-prompt`,{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({text:ta.value})});
+        if(r.ok){ err.innerHTML=''; modal.remove(); await refreshAgents(); renderSide(); if(view==='agent'&&sel===a.folder) renderMain(); toast('System prompt saved — restart the server if you want a running session to pick it up.',true); }
+        else { const vio=(r.violations||[]).map(v=>'• '+esc(v.control)+': '+esc(v.reason)).join('<br>'); err.innerHTML=`<div class="alertbox"><b>Not saved.</b> ${esc(r.error||'rejected')}${vio?'<br>'+vio:''}</div>`; }
+      }catch(ex){ err.innerHTML=`<div class="alertbox">Save failed: ${esc(String(ex&&ex.message||ex))}</div>`; }
+    };
+  }
   dismissable(modal);
   document.body.appendChild(modal);
 }

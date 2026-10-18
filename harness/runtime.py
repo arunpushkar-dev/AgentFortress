@@ -203,25 +203,39 @@ def build_broker(
     *,
     workspace: Path,
     ledger: AuditLedger | None = None,
+    extra_cards: dict | None = None,
+    extra_factory: Callable[[str, int], object] | None = None,
 ):
     """Wire an A2ABroker whose agent factory builds guarded agents per role.
 
     Delegated agents are constructed at depth+1 and share this broker + ledger,
     so nested delegation is itself matrix- and depth-capped. Kept here (the
     top-level orchestrator) so the a2a package never imports the runtime.
+
+    ``extra_cards`` / ``extra_factory`` let the composition layer expose **non-FTE**
+    callees (e.g. approved imported agents run in the sandbox) as delegatable peers:
+    they are advertised as agent cards, and when a callee role is not an FTE the
+    broker builds its runnable via ``extra_factory(role, depth)``. FTE roles always
+    win on any name collision, and the matrix/depth/callable checks still apply.
     """
     from harness.a2a.broker import A2ABroker
     from harness.a2a.cards import card_from_fte
 
     cards = {f.role: card_from_fte(f) for f in registry.all()}
+    for role, card in (extra_cards or {}).items():
+        cards.setdefault(role, card)  # never shadow a real FTE
     profiles = {f.role: settings.guardrail_profiles[f.guardrail_profile] for f in registry.all()}
     engine = GuardrailEngine(ledger=ledger)
 
     holder: dict = {}
 
-    def agent_factory(role: str, depth: int) -> RunnableAgent:
+    def agent_factory(role: str, depth: int) -> object:
         fte = registry.by_role(role)
         if fte is None:
+            if extra_factory is not None:
+                peer = extra_factory(role, depth)
+                if peer is not None:
+                    return peer
             raise ValueError(f"no FTE for role '{role}'")
         return build_agent(
             fte,

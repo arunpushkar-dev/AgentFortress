@@ -619,3 +619,31 @@ def test_anthropic_probe_sends_version_header(tmp_path, monkeypatch):
     r = client.post("/api/ftes/recon/backend/models", json={"backend": "anthropic"}).json()
     assert r["ok"] is True and "claude-opus-5-5" in r["models"]
     assert captured["default_headers"]["anthropic-version"] == "2023-06-01"
+
+
+def test_imported_agent_peer_degrades_without_sandbox(monkeypatch):
+    """The Manager delegating to an imported agent routes to the sandbox runner;
+    if it cannot run (e.g. Docker down), the peer returns a clear, non-crashing
+    result the Manager can relay verbatim."""
+    import api.main as m
+    from harness.onboarding import sandbox_validator
+
+    monkeypatch.setattr(
+        sandbox_validator, "run_agent", lambda *a, **k: {"ok": False, "error": "Docker not running"}
+    )
+    peer = m._ImportedAgentPeer("default", "researcher")
+    out = peer.run("do the thing").final
+    assert "researcher" in out and "Docker not running" in out
+
+
+def test_imported_agent_peer_returns_stdout(monkeypatch):
+    import api.main as m
+    from harness.onboarding import sandbox_validator
+
+    monkeypatch.setattr(
+        sandbox_validator,
+        "run_agent",
+        lambda *a, **k: {"ok": True, "exit_code": 0, "stdout": "hello from agent", "stderr": ""},
+    )
+    peer = m._ImportedAgentPeer("default", "researcher")
+    assert peer.run("hi").final == "hello from agent"

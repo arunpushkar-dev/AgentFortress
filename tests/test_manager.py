@@ -35,12 +35,14 @@ def test_manager_may_call_anyone_via_wildcard():
     assert not s.matrix.may_call("Reporter", "Recon")
 
 
-def test_roster_lists_every_agent_purpose():
+def test_roster_lists_every_specialist_and_excludes_manager():
     reg = FTERegistry.discover(load_settings())
     roster = roster_markdown(reg.all())
     assert "Team roster" in roster
-    for role in ["Recon", "Scanner", "Reporter"]:
-        assert role in roster
+    # Every non-Manager FTE currently in the harness appears in the roster.
+    for f in reg.all():
+        if f.role != MANAGER_ROLE:
+            assert f.role in roster
     assert MANAGER_ROLE not in roster.split("\n", 1)[1]  # the Manager isn't in its own roster
 
 
@@ -51,12 +53,14 @@ def test_manager_activates_a_specialist(tmp_path):
     ws.mkdir()
     ledger = AuditLedger(tmp_path / "ledger.jsonl")
 
+    # Delegate to a real, discoverable specialist (the bundled Template FTE —
+    # callable_by_peers, so the Manager's wildcard may activate it).
     scripts = {
         "Manager": [
-            'ACTION: {"tool": "delegate", "args": {"role": "Recon", "task": "map example.com"}}',
-            "FINAL: I asked Recon; here is what it found.",
+            'ACTION: {"tool": "delegate", "args": {"role": "Template", "task": "do the task"}}',
+            "FINAL: I asked the specialist; here is what it found.",
         ],
-        "Recon": ["FINAL: found www, api, mail subdomains"],
+        "Template": ["FINAL: specialist completed the task"],
     }
 
     def llm_for(role):
@@ -72,10 +76,114 @@ def test_manager_activates_a_specialist(tmp_path):
         broker=broker,
         roster=roster_markdown(reg.all()),
     )
-    result = manager.run("please map example.com")
+    result = manager.run("please do the task")
     assert result.tool_calls[0].tool == "delegate"
     assert result.tool_calls[0].allowed is True
-    assert "subdomains" in result.tool_calls[0].observation
-    # the delegation is audited as Manager -> Recon
+    assert "completed the task" in result.tool_calls[0].observation
+    # the delegation is audited as Manager -> Template
     a2a = [e for e in ledger.read() if e.get("type") == "a2a_delegation" and e["effect"] == "allow"]
-    assert a2a and a2a[0]["caller"] == "Manager" and a2a[0]["callee"] == "Recon"
+    assert a2a and a2a[0]["caller"] == "Manager" and a2a[0]["callee"] == "Template"
+
+
+# --------------------------------------------------------------------------- #
+# Imported agents bridged in as delegatable peers (run in the sandbox).
+# --------------------------------------------------------------------------- #
+
+
+def test_roster_includes_imported_agents():
+    reg = FTERegistry.discover(load_settings())
+    imported = [{"token": "researcher", "purpose": "imported langchain agent", "runtime": "python"}]
+    roster = roster_markdown(reg.all(), imported=imported)
+    assert "Imported agents" in roster
+    assert "**researcher**" in roster
+    assert "delegate" in roster  # tells the Manager how to activate it
+
+
+def test_manager_delegates_to_imported_peer(tmp_path):
+    """The Manager activates an approved imported agent; the broker routes the call
+    to the sandbox-run adapter (faked here) and returns its output — matrix + card +
+    depth checks all still apply, and the delegation is audited like any other."""
+    from types import SimpleNamespace
+
+    from harness.a2a.cards import AgentCard
+
+    settings = load_settings()
+    reg = FTERegistry.discover(settings)
+    ws = tmp_path / "ws"
+    ws.mkdir()
+    ledger = AuditLedger(tmp_path / "ledger.jsonl")
+
+    token = "researcher"  # an imported agent's id == its delegation token
+    scripts = {
+        "Manager": [
+            f'ACTION: {{"tool": "delegate", "args": {{"role": "{token}", "task": "find X"}}}}',
+            "FINAL: the imported researcher reported back.",
+        ],
+    }
+
+    def llm_for(role):
+        return ScriptedLLMClient(replies=list(scripts.get(role, ["FINAL: ok"])))
+
+    ran: dict = {}
+
+    def imported_factory(role, _depth):
+        if role == token:
+
+            def _run(task):
+                ran["task"] = task
+                return SimpleNamespace(final="IMPORTED-RESULT: 3 sources found")
+
+            return SimpleNamespace(run=_run)
+        return None
+
+    extra_cards = {
+        token: AgentCard(role=token, icon="📦", intent="imported", callable_by_peers=True)
+    }
+    broker = build_broker(
+        settings,
+        reg,
+        llm_for,
+        workspace=ws,
+        ledger=ledger,
+        extra_cards=extra_cards,
+        extra_factory=imported_factory,
+    )
+    manager = build_agent(
+        reg.by_role("Manager"),
+        llm_for("Manager"),
+        settings,
+        workspace=ws,
+        ledger=ledger,
+        broker=broker,
+        roster=roster_markdown(reg.all(), imported=[{"token": token, "purpose": "imported"}]),
+    )
+    result = manager.run("research X")
+    assert result.tool_calls[0].tool == "delegate"
+    assert result.tool_calls[0].allowed is True
+    assert "IMPORTED-RESULT" in result.tool_calls[0].observation
+    assert ran.get("task") == "find X"  # the task reached the sandbox adapter
+    a2a = [e for e in ledger.read() if e.get("type") == "a2a_delegation" and e["effect"] == "allow"]
+    assert any(e["caller"] == "Manager" and e["callee"] == token for e in a2a)
+
+
+def test_non_manager_cannot_delegate_to_imported(tmp_path):
+    """Default-deny holds: only the Manager's wildcard may reach an imported peer."""
+    from harness.a2a.cards import AgentCard
+
+    settings = load_settings()
+    reg = FTERegistry.discover(settings)
+    token = "researcher"
+    extra_cards = {
+        token: AgentCard(role=token, icon="📦", intent="imported", callable_by_peers=True)
+    }
+    broker = build_broker(
+        settings,
+        reg,
+        lambda r: ScriptedLLMClient(replies=["FINAL: ok"]),
+        workspace=tmp_path,
+        extra_cards=extra_cards,
+        extra_factory=lambda role, _d: None,
+    )
+    # Recon has no wildcard and no matrix entry for the imported token -> refused.
+    res = broker.delegate("Recon", token, "do it", 0)
+    assert res.ok is False

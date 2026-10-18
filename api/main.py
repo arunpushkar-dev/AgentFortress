@@ -338,6 +338,85 @@ def set_agent_prompt(folder: str, req: AgentPromptRequest) -> dict:
     return {"ok": True, "folder": folder, "prompt": prompt_dict}
 
 
+@app.get("/api/ftes/{folder}/system-prompt")
+def get_agent_system_prompt(folder: str) -> dict:
+    """The raw system-prompt template text for this FTE (e.g. the Manager)."""
+    s = _settings()
+    reg = FTERegistry.discover(s)
+    fte = next((f for f in reg.all() if f.folder_name == folder), None)
+    if fte is None:
+        raise HTTPException(status_code=404, detail=f"no FTE folder '{folder}'")
+    rel = fte.manifest.context.system_prompt
+    try:
+        text = fte.system_prompt_text()
+    except Exception:  # noqa: BLE001 — synthesised FTEs may have no file on disk
+        text = ""
+    # editable only when the template file lives in a real, writable FTE folder.
+    editable = bool(fte.folder) and (fte.folder / "agent.yaml").exists()
+    return {
+        "folder": folder,
+        "role": fte.role,
+        "path": rel,
+        "text": text,
+        "editable": editable,
+        "max_chars": s.prompt_security.max_template_chars,
+    }
+
+
+class SystemPromptRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    text: str
+
+
+@app.put("/api/ftes/{folder}/system-prompt")
+def set_agent_system_prompt(folder: str, req: SystemPromptRequest) -> dict:
+    """Overwrite an FTE's system-prompt template file.
+
+    The new text is validated through the Prompt Firewall build phase (same policy
+    every model call is governed by); if it would be rejected at build time we save
+    nothing and return the violations, so a broken prompt never reaches the agent.
+    """
+    from harness.guardrails.prompt.firewall import PromptFirewall
+
+    s = _settings()
+    reg = FTERegistry.discover(s)
+    fte = next((f for f in reg.all() if f.folder_name == folder), None)
+    if fte is None:
+        raise HTTPException(status_code=404, detail=f"no FTE folder '{folder}'")
+    if not (fte.folder / "agent.yaml").exists():
+        raise HTTPException(status_code=400, detail="this FTE has no editable folder on disk")
+
+    text = req.text
+    limit = s.prompt_security.max_template_chars
+    if len(text) > limit:
+        return {"ok": False, "error": f"system prompt exceeds the {limit}-char limit"}
+
+    # Validate against the Fortress prompt policy BEFORE persisting (fail-closed).
+    prof = s.guardrail_profiles[fte.guardrail_profile]
+    pol = s.effective_prompt_policy(prof)
+    fw = PromptFirewall(
+        pol,
+        prof,
+        fte.role,
+        fte.manifest.prompt,
+        permitted_context=prof.prompt.permitted_context,
+    )
+    decision = fw.evaluate_build(text, text)
+    if not decision.allowed:
+        return {
+            "ok": False,
+            "error": decision.reason,
+            "violations": [
+                {"control": v.name, "reason": v.reason, "event": v.event}
+                for v in decision.violations
+            ],
+        }
+
+    path = fte.folder / fte.manifest.context.system_prompt
+    path.write_text(text, encoding="utf-8")
+    return {"ok": True, "folder": folder, "path": fte.manifest.context.system_prompt}
+
+
 @app.get("/api/prompt-security")
 def prompt_security() -> dict:
     """Fortress-enforced prompt-security controls (read-only; admin-controlled)."""
@@ -1209,7 +1288,69 @@ def session_stream(req: RunRequest) -> StreamingResponse:
     return StreamingResponse(gen(), media_type="text/event-stream")
 
 
+class _ImportedAgentPeer:
+    """Adapter that lets the Manager ``delegate`` to an imported external agent.
+
+    An imported agent is not an FTE and does not speak the A2A loop protocol — it is
+    an arbitrary external program. So "activating" it means running it ONCE in the
+    secure sandbox (isolated container, no internet, no real keys, source read-only)
+    with the delegated task as its input, and returning whatever it printed. Exposes
+    the ``.run(task) -> obj.final`` shape the broker's agent factory expects.
+    """
+
+    def __init__(self, tenant_id: str, agent_id: str) -> None:
+        self.tenant_id = tenant_id
+        self.agent_id = agent_id
+
+    def run(self, task: str):
+        from types import SimpleNamespace
+
+        from harness.onboarding.sandbox_validator import run_agent
+
+        res = run_agent(self.tenant_id, self.agent_id, task)
+        if res.get("ok"):
+            out = (res.get("stdout") or "").strip() or "(the agent produced no output)"
+            if res.get("exit_code"):
+                out += f"\n\n[sandbox exit code {res['exit_code']}]"
+                err = (res.get("stderr") or "").strip()
+                if err:
+                    out += f"\n{err[-500:]}"
+            final = out
+        else:
+            final = (
+                f"[imported agent '{self.agent_id}' could not run] "
+                f"{res.get('error', 'unknown error')}"
+            )
+        return SimpleNamespace(final=final)
+
+
+def _delegatable_imported(tenant_id: str) -> list[dict]:
+    """Approved imported agents the Manager may activate (APPROVED or READY)."""
+    out: list[dict] = []
+    for rec in _controller().registry.list_for_tenant(tenant_id):
+        if rec.get("status") not in ("APPROVED", "READY"):
+            continue
+        a = rec.get("analysis", {})
+        fw = a.get("framework", {}).get("framework")
+        rt = a.get("runtime", {}).get("primary_language")
+        out.append(
+            {
+                "agent_id": rec["agent_id"],
+                "token": rec["agent_id"],  # the exact role used to delegate
+                "framework": fw,
+                "runtime": rt,
+                "purpose": (
+                    f"imported {fw or rt or 'external'} agent "
+                    f"({len(a.get('capabilities', []))} capabilities, "
+                    f"{len(a.get('skills', []))} skills)"
+                ),
+            }
+        )
+    return out
+
+
 def _build_runnable(req: RunRequest):
+    from harness.a2a.cards import AgentCard
     from harness.fte.manager import MANAGER_ROLE, roster_markdown
     from harness.llm import build_client_from_config
     from harness.observability import AuditLedger as _AL
@@ -1235,8 +1376,34 @@ def _build_runnable(req: RunRequest):
         fcfg, fmdl = f.resolve_backend_config(s) if f else (cfg, model)
         return build_client_from_config(fcfg, fmdl)
 
-    broker = build_broker(s, reg, llm_for, workspace=ws, ledger=ledger)
-    roster = roster_markdown(reg.all()) if fte.role == MANAGER_ROLE else None
+    # Bridge approved IMPORTED agents in as delegatable peers (run in the sandbox).
+    # FTE roles always win, so a collision never shadows a native agent.
+    tenant = _tenant(None)
+    imported = _delegatable_imported(tenant)
+    fte_roles = {f.role for f in reg.all()}
+    imported = [im for im in imported if im["token"] not in fte_roles]
+    extra_cards = {
+        im["token"]: AgentCard(
+            role=im["token"], icon="📦", intent=im["purpose"], skills=[], callable_by_peers=True
+        )
+        for im in imported
+    }
+
+    def imported_factory(role: str, _depth: int):
+        if role in extra_cards:
+            return _ImportedAgentPeer(tenant, role)
+        return None
+
+    broker = build_broker(
+        s,
+        reg,
+        llm_for,
+        workspace=ws,
+        ledger=ledger,
+        extra_cards=extra_cards,
+        extra_factory=imported_factory,
+    )
+    roster = roster_markdown(reg.all(), imported=imported) if fte.role == MANAGER_ROLE else None
     return build_agent(
         fte, client, s, workspace=ws, ledger=ledger, observer=observer, broker=broker, roster=roster
     )
