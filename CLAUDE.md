@@ -59,6 +59,54 @@ is deliberately light (no `firewall` import) so `config` can load the policy
 without a cycle — import the firewall from its submodule. Full docs:
 `docs/PROMPT_GUARDRAILS.md`.
 
+### The Output Guard (`harness/guardrails/output/`)
+
+The release-side mirror of the Prompt Firewall: *agent creates content, the
+Fortress governs release*. Same shape (`allow/deny/needs_approval`, fail-closed,
+audited), layered on its own policy. The FTE **declares** an additive
+`output_contract` (format/schema/required-forbidden fields/citations/categories —
+`harness/fte/output_contract.py`; there is deliberately **no** field to disable a
+control); the Fortress **enforces** via `settings/guardrails/output.yaml` →
+`Settings.output_security`. Enforcement point: `ReActAgent._finalize` routes every
+**FINAL** (and the budget-exhausted stop) through `OutputGuard.review` before it
+leaves the loop — `build_agent` constructs the guard, so Manager, specialists, and
+A2A-delegated agents (released on the `a2a` channel) are all governed. The engine
+(`output/engine.py`) runs an ordered pipeline (`STEPS`) on a shared
+`PipelineContext`, applies sanitize/mask/redact transforms in place, then
+**re-validates** so a transform cannot reintroduce secrets/PII; `CRITICAL` controls
+fail closed. Precedence is tighten-only: Fortress → profile
+(`GuardrailProfile.output_guardrails.controls`, validated at load) → FTE contract →
+runtime; per-channel operator overrides apply last. Tenant-specific policy
+(policy-filter / restricted-topic patterns) lives in config, never in `harness/`.
+Add a control as an `output/<name>.py` check + a `*Ctrl` on `OutputSecurityPolicy`
++ an entry in `engine.STEPS`. The package `__init__` is light (engine imported via
+submodule) so `config` can load the policy without a cycle. Full docs:
+`docs/OUTPUT_GUARDRAILS.md`.
+
+### The Agent Auto-Onboarding engine (`harness/onboarding/`)
+
+Import ANY agent (folder/zip/local path) built in any language/framework and
+govern it from the outside — **the imported source is never modified** (that is the
+product guarantee; see `docs/AGENT_ONBOARDING.md`). Generic fortress machinery, so
+it lives in `harness/`, reuses the `AuditLedger` and the `.harness/` + env-override
+state convention, and is surfaced by `api/main.py` (`/api/agents/*`) + the **Import
+Agent** wizard in `api/static/index.html`. The immutability guarantee is physical,
+not by convention: `integrity.py` seals a SHA-256-hashed read-only copy under
+`imports_root/<tenant>/<agent>/original/`; everything generated lands under a
+*separate* `runtime_root` (`paths.py`); nothing is ever written under `original/`.
+Two authorization invariants are structural and enforced in tests: **detection ≠
+authorization** (every `Capability` starts `DETECTED`; all denied by default) and
+**presence ≠ enablement** (every `Skill` starts `DISCOVERED`; enabling changes state
+only, never skill bytes). The pipeline (`controller.ImportController`) is static —
+**imported code is never executed** during analysis: quarantine → integrity →
+inventory → plugin analyzers (`analyzer.AgentAnalyzer`; add one to
+`analyzers/__init__.py::default_analyzers()`, nothing else changes) → capability
+graph → deterministic `risk.py` → external `config_gen.py` (deny-by-default) →
+conformance (`conformance.py`; live sandbox execution is a pluggable hook, the
+offline default does static conformance only). Path roots are env-overridable
+(`AGENTFORTRESS_IMPORTS_DIR`, `AGENTFORTRESS_AGENT_RUNTIME_DIR`) for test isolation;
+tenant isolation is path-structural + id validation (`paths.validate_id`).
+
 ### `harness/runtime.py` is the assembly point (and the cycle boundary)
 
 `build_agent()` is the **only** place that wires an FTE into a runnable: profile → `SessionGuard` → `ReActAgent` with the guard as its tool gate, tools registry, context builder, observation sanitizer, memory, sandbox, broker, and observer. `build_broker()` wires the A2A broker with a per-role agent factory. Nothing under `harness/` imports `runtime.py` — that's deliberate, so `runtime` can import everything without cycles. Keep it that way. Related cycle-avoidance already in place: `observability/audit.py` computes its own repo root (doesn't import `config`); `config.py` lazy-imports `guardrails.profiles`; `fte/registry.py` lazy-imports `fte/manager.py`.

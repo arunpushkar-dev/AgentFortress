@@ -82,6 +82,28 @@ class FTE:
         backend = settings.harness.backend(suggested)  # raises if unknown
         return suggested, backend.default_model
 
+    def resolve_backend_config(self, settings: Settings, state_dir: Path | None = None):
+        """Return (BackendConfig, model) honoring a per-agent *custom* backend.
+
+        A custom backend is materialized from the persisted state (operator-defined
+        OpenAI-compatible endpoint); otherwise the named catalog backend is used.
+        This is what the API/runtime build a client from, so any provider the
+        operator configures per agent is supported without editing the catalog.
+        """
+        from harness.config import BackendConfig
+
+        state = self.persisted_state(state_dir)
+        if state is not None and state.backend == "custom":
+            cfg = BackendConfig(
+                label=state.label or "Custom",
+                default_model=state.model,
+                base_url=state.base_url,
+                api_key_env=state.api_key_env,
+            )
+            return cfg, state.model
+        name, model = self.resolve_backend(settings, state_dir)
+        return settings.harness.backend(name), model
+
 
 class FTERegistry:
     """Discovers and holds every valid FTE under ``ftes/``."""

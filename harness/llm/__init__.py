@@ -15,6 +15,7 @@ __all__ = [
     "OpenAICompatibleClient",
     "ScriptedLLMClient",
     "build_client",
+    "build_client_from_config",
 ]
 
 
@@ -23,4 +24,15 @@ def build_client(
 ) -> OpenAICompatibleClient:
     """Construct a live client for a named backend from the catalog."""
     backend: BackendConfig = settings.backend(backend_name)
+    return OpenAICompatibleClient(backend, model=model)
+
+
+def build_client_from_config(
+    backend: BackendConfig, model: str | None = None
+) -> OpenAICompatibleClient:
+    """Construct a client from an already-materialized BackendConfig.
+
+    Used for per-agent *custom* backends (operator-defined endpoints) that are not
+    in the catalog — same OpenAI-SDK-compatible code path, any provider.
+    """
     return OpenAICompatibleClient(backend, model=model)

@@ -13,6 +13,7 @@ from typing import Any
 import yaml
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
+from harness.fte.output_contract import OutputContract
 from harness.fte.prompt_config import PromptConfig
 
 API_VERSION = "agentfortress/v1"
@@ -101,6 +102,9 @@ class FTEManifest(BaseModel):
     resources: ResourcesSpec = Field(default_factory=ResourcesSpec)
     # FTE-owned prompt declarations (optional; secure defaults when absent).
     prompt: PromptConfig = Field(default_factory=PromptConfig)
+    # FTE-owned output contract (optional; additive constraints only - the Fortress
+    # owns output-security enforcement and an FTE can never weaken it).
+    output_contract: OutputContract = Field(default_factory=OutputContract)
 
 
 def load_manifest(folder: Path) -> FTEManifest:

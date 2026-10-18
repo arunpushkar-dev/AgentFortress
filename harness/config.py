@@ -30,6 +30,37 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 SETTINGS_DIR = REPO_ROOT / "settings"
 
 
+def _load_dotenv(path: Path | None = None) -> None:
+    """Load ``REPO_ROOT/.env`` into ``os.environ`` (dependency-free).
+
+    Backend API keys are read from the process environment by name
+    (``backends.<name>.api_key_env``). Developers keep those keys in a local
+    ``.env`` (gitignored) per ``.env.example``; without this, copying ``.env``
+    would have no effect. Existing environment variables always win (an explicitly
+    exported key is never overridden), and the format is simple ``KEY=VALUE`` lines
+    (``#`` comments and optional surrounding quotes allowed).
+    """
+    path = path or (REPO_ROOT / ".env")
+    try:
+        if not path.exists():
+            return
+        for raw in path.read_text(encoding="utf-8").splitlines():
+            line = raw.strip()
+            if not line or line.startswith("#") or "=" not in line:
+                continue
+            key, _, val = line.partition("=")
+            key = key.strip()
+            val = val.strip().strip('"').strip("'")
+            if key and key not in os.environ:  # never override an exported value
+                os.environ[key] = val
+    except OSError:
+        return  # a missing/unreadable .env is never fatal
+
+
+# Load .env as early as possible so key_present()/get_key() see the values.
+_load_dotenv()
+
+
 class ConfigError(RuntimeError):
     """Raised when settings are missing or fail validation.
 
@@ -72,6 +103,14 @@ class BackendConfig(BaseModel):
     base_url: str | None = None
     api_key_env: str | None = None
     extra_body: dict[str, Any] = Field(default_factory=dict)
+    # Extra HTTP headers sent on every request (e.g. Anthropic's required
+    # `anthropic-version` on its native /models endpoint).
+    extra_headers: dict[str, str] = Field(default_factory=dict)
+    # Optional model suggestions shown in the per-agent model picker (editable).
+    models: list[str] = Field(default_factory=list)
+    # Default response cap sent on every call. Required by some OpenAI-compatible
+    # providers (e.g. Anthropic's compat endpoint); harmless for the others.
+    max_tokens: int = 4096
 
     @property
     def requires_key(self) -> bool:
@@ -187,11 +226,34 @@ def load_interaction_matrix(settings_dir: Path | None = None) -> InteractionMatr
 
 # Imported lazily-at-module-load; guardrails.profiles depends only on pydantic,
 # so there is no import cycle (config -> guardrails.profiles is one-directional).
+from harness.guardrails.output.policy_config import (  # noqa: E402
+    OutputPolicyError,
+    OutputSecurityPolicy,
+)
 from harness.guardrails.profiles import GuardrailProfile  # noqa: E402
 from harness.guardrails.prompt.policy_config import (  # noqa: E402
     PromptPolicyError,
     PromptSecurityPolicy,
 )
+
+
+def load_output_policy(settings_dir: Path | None = None) -> OutputSecurityPolicy:
+    """Load the Fortress output-security policy from ``guardrails/output.yaml``.
+
+    Optional: if absent, secure defaults (all controls on, fail-closed) apply.
+    """
+    settings_dir = settings_dir or SETTINGS_DIR
+    path = settings_dir / "guardrails" / "output.yaml"
+    if not path.exists():
+        return OutputSecurityPolicy()
+    raw = _read_yaml(path)
+    body = raw.get("output_security", raw)
+    if "version" in raw and "version" not in body:
+        body = {**body, "version": str(raw["version"])}
+    try:
+        return OutputSecurityPolicy.model_validate(body)
+    except ValidationError as exc:
+        raise ConfigError(f"guardrails/output.yaml failed validation:\n{exc}") from exc
 
 
 def load_prompt_policy(settings_dir: Path | None = None) -> PromptSecurityPolicy:
@@ -223,8 +285,8 @@ def load_guardrail_profiles(settings_dir: Path | None = None) -> dict[str, Guard
 
     profiles: dict[str, GuardrailProfile] = {}
     for path in sorted(profiles_dir.glob("*.yaml")):
-        if path.name == "prompt.yaml":
-            continue  # reserved: the Fortress prompt-security policy, not a profile
+        if path.name in ("prompt.yaml", "output.yaml"):
+            continue  # reserved: the Fortress prompt/output policies, not profiles
         raw = _read_yaml(path)
         try:
             profile = GuardrailProfile.model_validate(raw)
@@ -256,6 +318,7 @@ class Settings(BaseModel):
     matrix: InteractionMatrix
     guardrail_profiles: dict[str, GuardrailProfile]
     prompt_security: PromptSecurityPolicy = Field(default_factory=PromptSecurityPolicy)
+    output_security: OutputSecurityPolicy = Field(default_factory=OutputSecurityPolicy)
 
     def validate_cross_references(self) -> None:
         """Cross-file sanity checks that a single-file schema cannot catch."""
@@ -275,10 +338,20 @@ class Settings(BaseModel):
                 raise ConfigError(
                     f"guardrail profile '{name}' prompt overrides are invalid: {exc}"
                 ) from exc
+            try:
+                self.output_security.tightened_with(prof.output_guardrails.controls)
+            except OutputPolicyError as exc:
+                raise ConfigError(
+                    f"guardrail profile '{name}' output overrides are invalid: {exc}"
+                ) from exc
 
     def effective_prompt_policy(self, profile: GuardrailProfile) -> PromptSecurityPolicy:
         """The prompt policy for an agent on ``profile`` (global tightened by profile)."""
         return self.prompt_security.tightened_with(profile.prompt.controls)
+
+    def effective_output_policy(self, profile: GuardrailProfile) -> OutputSecurityPolicy:
+        """The output policy for an agent on ``profile`` (global tightened by profile)."""
+        return self.output_security.tightened_with(profile.output_guardrails.controls)
 
 
 def load_settings(settings_dir: Path | None = None) -> Settings:
@@ -292,6 +365,7 @@ def load_settings(settings_dir: Path | None = None) -> Settings:
         matrix=load_interaction_matrix(settings_dir),
         guardrail_profiles=load_guardrail_profiles(settings_dir),
         prompt_security=load_prompt_policy(settings_dir),
+        output_security=load_output_policy(settings_dir),
     )
     settings.validate_cross_references()
     return settings

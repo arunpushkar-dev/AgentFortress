@@ -114,6 +114,9 @@
   .ctxmenu{position:fixed;background:#fff;border:1px solid var(--line);border-radius:10px;box-shadow:0 12px 34px rgba(0,0,0,.18);padding:6px;z-index:60;min-width:190px}
   .ctxmenu button{display:flex;gap:8px;align-items:center;width:100%;text-align:left;border:0;background:#fff;padding:9px 12px;border-radius:8px;cursor:pointer;font-size:13px;color:var(--text)}
   .ctxmenu button:hover{background:var(--hover)}
+  .ctxmenu button.danger{color:#b1283e} .ctxmenu button.danger:hover{background:#fdecef}
+  .act.danger{background:#b1283e;color:#fff;border:0;border-radius:9px;padding:9px 16px;font-weight:600;cursor:pointer}
+  .act.danger:hover{background:#9c1f33}
   .enforced{background:#fafafd;border-left:3px solid var(--bad);border-radius:8px;padding:8px 12px;font-size:12.5px;color:#555;margin-bottom:12px}
   .enforced .pill{background:#fdecef;color:#b1283e}
   .section-title{font-weight:700;margin:14px 0 6px}
@@ -123,6 +126,29 @@
   .pirow{display:flex;gap:8px;margin:6px 0}
   .pirow input{flex:1}
   .pirow .idf{flex:0 0 150px}
+  .modal input, .modal select{width:100%;border:1px solid var(--line);border-radius:9px;padding:9px 11px;font-size:13px;background:#fff;color:var(--text);outline:none;box-sizing:border-box}
+  .modal input:focus, .modal select:focus{border-color:var(--accent)}
+  .modal .pirow input{width:auto}
+  /* searchable model picker */
+  .modellist{border:1px solid var(--line);border-radius:9px;margin-top:6px;max-height:240px;overflow:auto;background:#fff;box-shadow:0 8px 22px rgba(0,0,0,.08)}
+  .modellist button{display:block;width:100%;text-align:left;border:0;background:#fff;padding:8px 11px;font-size:13px;cursor:pointer;border-bottom:1px solid #f1f1f5;color:var(--text);font-family:inherit}
+  .modellist button:hover,.modellist button.on{background:var(--accentSoft)}
+  .modellist .none{padding:9px 11px;color:var(--muted);font-size:12.5px}
+
+  /* ---------- import wizard ---------- */
+  .steps{display:flex;gap:8px;margin:6px 0 16px}
+  .steps .st{flex:1;text-align:center;font-size:12px;color:var(--muted);border-top:3px solid var(--line);padding-top:6px}
+  .steps .st.on{color:var(--accent);border-color:var(--accent);font-weight:700}
+  .drop{border:2px dashed var(--line);border-radius:14px;padding:30px;text-align:center;color:var(--muted);cursor:pointer;transition:.15s}
+  .drop.hot{border-color:var(--accent);background:var(--accentSoft);color:var(--accent)}
+  .prog .line{display:flex;gap:8px;align-items:center;font-size:13px;margin:4px 0;color:var(--muted)}
+  .prog .line.done{color:var(--good)}
+  .rk{display:inline-block;font-size:11px;font-weight:700;padding:2px 8px;border-radius:20px}
+  .rk.STANDARD{background:#e9f8ef;color:#1a7f47} .rk.RESTRICTED{background:#fff4e5;color:#b7791f} .rk.CRITICAL{background:#fdecef;color:#b1283e}
+  .revgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:12px;margin-top:8px}
+  .revgrid .cell{background:#fff;border:1px solid var(--line);border-radius:12px;padding:12px}
+  .revgrid .cell h4{margin:0 0 8px;font-size:13px}
+  .revgrid .cell .row2{display:flex;justify-content:space-between;gap:8px;font-size:13px;margin:3px 0}
 </style>
 </head>
 <body>
@@ -143,12 +169,23 @@ const api=(p,o)=>fetch(p,o).then(r=>r.json());
 // Use a <template> so fragments like <tr>/<td> parse correctly (a <div> would drop them).
 const el=(h)=>{const t=document.createElement('template');t.innerHTML=h.trim();return t.content.firstElementChild;};
 const esc=(s)=>String(s??'').replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]));
+// Close a modal only on a DELIBERATE backdrop click (mousedown AND click land on the
+// overlay) — never on a text-selection drag that starts in a field and ends on the
+// backdrop (which the browser reports as a click on the overlay). Also close on Escape.
+function dismissable(m){
+  let downOnBackdrop=false;
+  m.addEventListener('mousedown',e=>{downOnBackdrop=(e.target===m);});
+  m.addEventListener('click',e=>{ if(e.target===m && downOnBackdrop) m.remove(); });
+  const onKey=e=>{ if(!document.body.contains(m)){document.removeEventListener('keydown',onKey);return;} if(e.key==='Escape') m.remove(); };
+  document.addEventListener('keydown',onKey);
+}
 
 const FORTRESS=[
-  ['Prompt Security','🧱'],['Guardrails','🛡'],['Interaction Matrix','🔗'],['Scope','🎯'],
+  ['Import Agent','📥'],['Fortress Model','🧠'],['Prompt Security','🧱'],['Output Security','📤'],['Guardrails','🛡'],['Interaction Matrix','🔗'],['Scope','🎯'],
   ['Audit','📜'],['Evals','🧪'],['Import','📦'],
 ];
 let AGENTS=[], ICONS=[], sel=null, view='agent', threads={};
+let IMPORTED=[], pendingImport=null;   // onboarded (imported) agents + a pending review target
 
 function avatar(a,cls=''){
   if(a && a.icon_url) return `<img class="avatar ${cls}" src="${a.icon_url}" alt=""/>`;
@@ -160,8 +197,10 @@ function roleDesc(a){
   return short.length>64?short.slice(0,64)+'…':short;
 }
 
+async function refreshImported(){ IMPORTED=await api('/api/agents').catch(()=>IMPORTED); }
 async function boot(){
   AGENTS=await api('/api/ftes').catch(()=>[]);
+  await refreshImported();
   ICONS=await api('/api/icons').catch(()=>[]);
   if(AGENTS.length){sel=AGENTS[0].folder; view='agent';}
   renderSide(); renderMain();
@@ -185,6 +224,26 @@ function renderSide(){
     row.oncontextmenu=(e)=>{e.preventDefault();openAgentMenu(e,a);};
     list.appendChild(row);
   });
+
+  // Imported (onboarded) agents — governed external agents, opened via the wizard.
+  const imp=IMPORTED.filter(a=>!q||(a.agent_id||'').toLowerCase().includes(q)||(a.framework||'').toLowerCase().includes(q));
+  if(imp.length){
+    list.appendChild(el('<div class="rowlabel" style="margin-top:10px">Imported Agents</div>'));
+    imp.forEach(a=>{
+      const ava = a.icon_url
+        ? `<img src="${esc(a.icon_url)}" style="width:34px;height:34px;flex:0 0 34px;border-radius:50%;object-fit:cover" alt=""/>`
+        : `<div style="width:34px;height:34px;flex:0 0 34px;display:flex;align-items:center;justify-content:center;font-size:19px;background:#f0f0f4;border-radius:9px">📦</div>`;
+      const row=el(`<div class="agent">
+        ${ava}
+        <div class="meta">
+          <div class="name">${esc(a.agent_id)} <span class="time rk ${esc(a.risk||'STANDARD')}" style="padding:1px 7px">${esc(a.risk||'-')}</span></div>
+          <div class="desc">${esc(a.framework||a.runtime||'agent')} · ${esc(a.status)}</div>
+        </div></div>`);
+      row.onclick=()=>{ pendingImport=a.agent_id; view='Import Agent'; renderSide(); renderMain(); };
+      row.oncontextmenu=(e)=>{e.preventDefault();openImportedMenu(e,a);};
+      list.appendChild(row);
+    });
+  }
 
   const foot=document.getElementById('foot');
   foot.innerHTML='';
@@ -269,6 +328,14 @@ function push(a,msg){ threads[a.folder].push(msg);
 
 async function sendTask(a){
   const input=document.getElementById('task'); const task=input.value.trim(); if(!task)return;
+  // Pre-flight: a professional alert (not a silent failure) if no model is configured.
+  const bk=await api(`/api/ftes/${encodeURIComponent(a.folder)}/backend`).catch(()=>null);
+  if(bk && !bk.configured){
+    input.value=''; push(a,{who:'out',text:task});
+    push(a,{who:'in',text:`⚙️ ${a.role} has no model configured yet. Each agent uses its own dedicated model. I’ve opened model configuration — pick a provider and model, add the API key if required, click Test connection, then Save. After that, send your message again.`});
+    openModelConfig(a);
+    return;
+  }
   input.value=''; push(a,{who:'out',text:task});
   push(a,{who:'meta',text:`${a.role} is thinking…`});
   try{
@@ -283,32 +350,33 @@ async function sendTask(a){
   }catch(e){
     threads[a.folder]=threads[a.folder].filter(m=>m.text!==`${a.role} is thinking…`);
     renderMain();
-    push(a,{who:'in',text:`⚠️ Could not reach a live backend for this run.\nConfigure one (e.g. Ollama at localhost:11434, or set an API key) — or try the offline demo: run "agentfortress demo example.com" in a terminal.`});
+    push(a,{who:'in',text:`⚠️ Could not reach a live model for ${a.role}.\nRight-click ${a.role} → ⚙️ Configure model to pick a provider (OpenAI/Kimi key, local Ollama, or any custom endpoint) and Test the connection — then try again. Offline alternative: run "agentfortress demo example.com" in a terminal.`});
   }
 }
 
 /* ---------- icon picker ---------- */
-function openIconPicker(a){
+function openIconPicker(a,o){
+  o=o||{};
+  const base=o.base||`/api/ftes/${encodeURIComponent(a.folder)}/icon`;
+  const curUrl=o.curUrl!==undefined?o.curUrl:a.icon_url;
   const modal=el(`<div class="modal"><div class="box">
     <button class="close">Close</button>
-    <h3>Choose an icon for ${esc(a.role)}</h3>
+    <h3>Choose an icon for ${esc(o.name||a.role||a.agent_id)}</h3>
     <div class="muted">Pick any avatar from the icon library. The choice is saved for this agent.</div>
     <div class="icons"></div></div></div>`);
   const grid=modal.querySelector('.icons');
   ICONS.forEach(ic=>{
-    const cur=a.icon_url&&a.icon_url.endsWith('/'+ic.file);
+    const cur=curUrl&&curUrl.endsWith('/'+ic.file);
     const b=el(`<button class="${cur?'cur':''}"><img src="${ic.url}" alt=""/><span class="lbl">${esc(ic.file)}</span></button>`);
     b.onclick=async()=>{
-      await api(`/api/ftes/${encodeURIComponent(a.folder)}/icon`,{method:'POST',
-        headers:{'Content-Type':'application/json'},body:JSON.stringify({icon:ic.file})});
-      a.icon_url=ic.url; a.icon_file=ic.file;
+      await api(base,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({icon:ic.file})});
       document.body.removeChild(modal);
-      renderSide(); renderMain();
+      if(o.onDone){ o.onDone(ic); } else { a.icon_url=ic.url; a.icon_file=ic.file; renderSide(); renderMain(); }
     };
     grid.appendChild(b);
   });
   modal.querySelector('.close').onclick=()=>document.body.removeChild(modal);
-  modal.onclick=(e)=>{if(e.target===modal)document.body.removeChild(modal);};
+  dismissable(modal);
   document.body.appendChild(modal);
 }
 
@@ -317,18 +385,300 @@ async function refreshAgents(){ AGENTS=await api('/api/ftes').catch(()=>AGENTS);
 
 function openAgentMenu(e,a){
   document.querySelectorAll('.ctxmenu').forEach(m=>m.remove());
+  // The built-in Manager cannot be deleted (it is synthesized and would reappear).
+  const canDelete = a.role !== 'Manager';
+  const delBtn = canDelete ? '<button data-k="delete" class="danger">🗑 Delete agent</button>' : '';
   const menu=el(`<div class="ctxmenu">
-    <button data-k="guard">🛡 Edit agent guardrails</button>
+    <button data-k="model">⚙️ Configure model</button>
+    <button data-k="guard">🧱 Edit prompt guardrails</button>
+    <button data-k="output">📤 Edit output contract</button>
     <button data-k="icon">🖼 Change icon</button>
-    <button data-k="chat">💬 Open chat</button></div>`);
+    <button data-k="chat">💬 Open chat</button>
+    ${delBtn}</div>`);
   menu.style.left=Math.min(e.clientX, window.innerWidth-210)+'px';
-  menu.style.top=Math.min(e.clientY, window.innerHeight-140)+'px';
+  menu.style.top=Math.min(e.clientY, window.innerHeight-240)+'px';
+  menu.querySelector('[data-k="model"]').onclick=()=>{menu.remove();openModelConfig(a);};
   menu.querySelector('[data-k="guard"]').onclick=()=>{menu.remove();openGuardrailEditor(a);};
+  menu.querySelector('[data-k="output"]').onclick=()=>{menu.remove();openOutputEditor(a);};
   menu.querySelector('[data-k="icon"]').onclick=()=>{menu.remove();openIconPicker(a);};
   menu.querySelector('[data-k="chat"]').onclick=()=>{menu.remove();sel=a.folder;view='agent';renderSide();renderMain();};
+  if(canDelete) menu.querySelector('[data-k="delete"]').onclick=()=>{menu.remove();openDeleteConfirm(a);};
   document.body.appendChild(menu);
   const close=(ev)=>{if(!menu.contains(ev.target)){menu.remove();document.removeEventListener('mousedown',close);}};
   setTimeout(()=>document.addEventListener('mousedown',close),0);
+}
+
+function openModelConfig(a){
+  return renderModelConfig({
+    base:`/api/ftes/${encodeURIComponent(a.folder)}/backend`,
+    title:`Configure model — ${esc(a.icon||'')} ${esc(a.role)}`,
+    desc:`Choose which LLM this agent uses — a built-in provider or any OpenAI-compatible endpoint (open- or closed-source). Changeable anytime.`,
+    unsetNote:(cfg)=>`<b>Not configured yet</b> — the agent falls back to the suggested backend (${esc(cfg.suggested||'ollama')}). Configure a model to use this agent.`,
+    savedNote:'You can chat with this agent now.',
+    clearLabel:'Reset to default',
+    onSaved: async()=>{ await refreshAgents(); renderSide(); },
+  });
+}
+function openFortressModelConfig(){
+  return renderModelConfig({
+    base:`/api/fortress/model`,
+    title:`🧠 Fortress System Model`,
+    desc:`A <b>dedicated</b> model for AgentFortress's own harness-level administrative &amp; security tasks. It is NOT shared with any agent (not even the Manager), and no agent ever inherits it.`,
+    unsetNote:()=>`<b>Not configured</b> — harness-level model tasks are unavailable until an administrator sets this dedicated model.`,
+    savedNote:'The Fortress system model is set.',
+    clearLabel:'Clear',
+    onSaved: async()=>{ if(view==='Fortress Model'){renderMain();} },
+  });
+}
+async function renderModelConfig(o){
+  const cfg=await api(o.base);
+  const cat=cfg.catalog||[]; const cur=cfg.current||{};
+  const curName = cfg.configured ? cur.backend : '';
+  const opts = cat.map(b=>`<option value="${esc(b.name)}" ${curName===b.name?'selected':''}>${esc(b.label)} — ${esc(b.default_model)}</option>`).join('')
+    + `<option value="custom" ${curName==='custom'?'selected':''}>Custom (any OpenAI-compatible endpoint)…</option>`;
+  const modal=el(`<div class="modal"><div class="box">
+    <button class="close">Close</button>
+    <h3>${o.title}</h3>
+    <div class="muted" style="margin-bottom:10px">${o.desc} ${cfg.configured?'':o.unsetNote(cfg)}</div>
+    <div id="merr"></div>
+
+    <div class="section-title">Provider</div>
+    <select id="be">${opts}</select>
+
+    <div class="section-title">Model <span class="muted">(search & click, or type any id)</span></div>
+    <input id="model" autocomplete="off" placeholder="type to search, or paste a model id…" value="${esc(cfg.configured?cur.model:'')}"/>
+    <div id="modelPanel" class="modellist" hidden></div>
+    <div style="display:flex;gap:8px;align-items:center;margin-top:6px">
+      <button class="change" id="fetchModels" type="button">🔄 Fetch available models</button>
+      <span class="muted" id="modelHint"></span>
+    </div>
+
+    <div id="customBox" hidden>
+      <div class="section-title">Endpoint base URL <span class="muted">(OpenAI-compatible, ends in /v1)</span></div>
+      <input id="baseUrl" placeholder="http://localhost:1234/v1" value="${esc(cur.base_url||'')}"/>
+      <div class="section-title">API key env var name <span class="muted">(optional; leave blank if keyless)</span></div>
+      <input id="keyEnv" placeholder="MYPROVIDER_API_KEY" value="${esc(cur.api_key_env||'')}"/>
+      <div class="section-title">Label <span class="muted">(shown in the UI)</span></div>
+      <input id="label" placeholder="e.g. LM Studio / vLLM / Together" value="${esc(cur.label||'')}"/>
+    </div>
+
+    <div class="section-title">API key <span class="muted">(optional — stored only in .env, never in the agent or logs)</span></div>
+    <input id="apiKey" type="password" placeholder="${cur.key_present?'•••••• (a key is already set)':'paste a key to set it'}" autocomplete="off"/>
+    <div class="muted" id="keyStatus" style="margin-top:4px"></div>
+
+    <div class="row" style="margin-top:14px;display:flex;gap:10px">
+      <button class="act" id="save">Save</button>
+      <button class="btn" id="test" style="background:#556">Test connection</button>
+      ${cfg.configured?'<button class="change" id="clear" style="margin-left:auto">'+esc(o.clearLabel)+'</button>':''}
+    </div>
+    </div></div>`);
+
+  const beSel=modal.querySelector('#be'), customBox=modal.querySelector('#customBox'),
+        modelIn=modal.querySelector('#model'), keyStatus=modal.querySelector('#keyStatus'),
+        panel=modal.querySelector('#modelPanel'), keyIn=modal.querySelector('#apiKey'),
+        hint=modal.querySelector('#modelHint');
+  const byName=Object.fromEntries(cat.map(b=>[b.name,b]));
+  let allModels=[];            // the pickable list (provider suggestions, then live-fetched)
+
+  // --- searchable model picker: browse all on focus, type to filter --------- #
+  function renderPanel(showAll){
+    if(!allModels.length){ panel.hidden=true; return; }
+    const q=showAll?'':modelIn.value.trim().toLowerCase();
+    const matches=(q?allModels.filter(m=>m.toLowerCase().includes(q)):allModels).slice(0,500);
+    if(!matches.length){ panel.innerHTML=`<div class="none">no match — "${esc(modelIn.value)}" will be used as-is</div>`; panel.hidden=false; return; }
+    panel.innerHTML='';
+    matches.forEach(m=>{ const btn=el(`<button type="button">${esc(m)}</button>`);
+      btn.onmousedown=(e)=>{e.preventDefault(); modelIn.value=m; panel.hidden=true;}; panel.appendChild(btn); });
+    panel.hidden=false;
+  }
+  function setModels(list,{open}={}){ allModels=list||[]; if(open) renderPanel(true); }
+  modelIn.addEventListener('input', ()=>renderPanel(false));
+  modelIn.addEventListener('focus', ()=>{ if(allModels.length){ modelIn.select(); renderPanel(true); } });
+  modelIn.addEventListener('blur', ()=>setTimeout(()=>{panel.hidden=true;},160));
+
+  function sync(reset){
+    const v=beSel.value;
+    customBox.hidden = v!=='custom';
+    const b=byName[v];
+    panel.hidden=true;
+    if(b){
+      if(reset) modelIn.value=b.default_model; else if(!modelIn.value) modelIn.value=b.default_model;
+      setModels(b.models||[]);                        // provider's static suggestions, searchable
+      keyStatus.innerHTML = b.requires_key
+        ? (b.key_present?`✓ key present (<code>${esc(b.api_key_env)}</code>) — leave blank to keep it`:`⚠ needs a <code>${esc(b.api_key_env)}</code> key — paste it below`)
+        : '✓ keyless provider (no API key needed)';
+      keyIn.disabled = !b.requires_key;
+      hint.textContent = (b.models||[]).length ? 'Click the field to browse suggestions, or Fetch the live list.' : '';
+    } else {  // custom
+      setModels([]); keyStatus.textContent='Enter your provider’s OpenAI-compatible endpoint, model, and (if needed) its key below.';
+      keyIn.disabled=false; hint.textContent='';
+    }
+  }
+  beSel.onchange=()=>sync(true); sync(false);
+
+  // Live model discovery — pull whatever the provider currently offers, into the picker.
+  modal.querySelector('#fetchModels').onclick=async()=>{
+    hint.textContent='fetching…';
+    const v=beSel.value;
+    const body={backend:v};
+    if(v==='custom'){ body.base_url=modal.querySelector('#baseUrl').value.trim(); body.api_key_env=modal.querySelector('#keyEnv').value.trim()||null; }
+    if(keyIn.value) body.api_key=keyIn.value;
+    const r=await api(`${o.base}/models`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+    if(r.ok){
+      setModels(r.models||[]);
+      hint.innerHTML=`✓ ${r.models.length} models — type to search, click to choose`;
+      modelIn.focus(); renderPanel(true);
+    } else if(r.needs_fortress_model){
+      // Harness-level gate: the Fortress system model must be configured first.
+      hint.innerHTML=`⚠ ${esc(r.error)} `;
+      const jump=el('<button class="change" type="button" style="margin-left:4px">Configure Fortress model →</button>');
+      jump.onclick=()=>{ modal.remove(); openFortressModelConfig(); };
+      hint.appendChild(jump);
+    } else { hint.innerHTML=`⚠ ${esc(r.error||'could not fetch')} — you can still type any model name`; }
+  };
+
+  function payload(){
+    const v=beSel.value;
+    const p={backend:v, model:modelIn.value.trim()};
+    if(v==='custom'){ p.base_url=modal.querySelector('#baseUrl').value.trim();
+      p.api_key_env=modal.querySelector('#keyEnv').value.trim()||null;
+      p.label=modal.querySelector('#label').value.trim()||null; }
+    const k=modal.querySelector('#apiKey').value; if(k) p.api_key=k;
+    return p;
+  }
+  modal.querySelector('#save').onclick=async()=>{
+    const msg=modal.querySelector('#merr'); msg.innerHTML='saving…';
+    const r=await api(`${o.base}`,{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload())});
+    if(r.ok){ msg.innerHTML=`<div class="okbox">Saved. ${esc(r.current.label)} · ${esc(r.current.model)}${r.current.key_present?' · ✓ key present':''}. ${esc(o.savedNote)}</div>`;
+      await o.onSaved(); setTimeout(()=>modal.remove(),1200); }
+    else { msg.innerHTML=`<div class="alertbox">${esc(r.error||'save failed')}</div>`; }
+  };
+  modal.querySelector('#test').onclick=async()=>{
+    const msg=modal.querySelector('#merr'); msg.innerHTML='saving + testing…';
+    // save first so the test uses the latest settings
+    const sv=await api(`${o.base}`,{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload())});
+    if(!sv.ok){ msg.innerHTML=`<div class="alertbox">${esc(sv.error)}</div>`; return; }
+    const t=await api(`${o.base}/test`,{method:'POST'});
+    msg.innerHTML = t.ok
+      ? `<div class="okbox">✓ Reachable — ${esc(t.model)} replied: "${esc(t.sample||'')}"</div>`
+      : `<div class="alertbox">✗ Could not reach the model:\n${esc(t.error||'')}</div>`;
+    await o.onSaved();
+  };
+  const clearBtn=modal.querySelector('#clear');
+  if(clearBtn) clearBtn.onclick=async()=>{ await api(`${o.base}`,{method:'DELETE'}); await o.onSaved(); modal.remove(); };
+  modal.querySelector('.close').onclick=()=>modal.remove();
+  dismissable(modal);
+  document.body.appendChild(modal);
+}
+
+function openDeleteConfirm(a){
+  const modal=el(`<div class="modal"><div class="box">
+    <button class="close">Close</button>
+    <h3>Delete ${esc(a.icon||'')} ${esc(a.role)}?</h3>
+    <div class="muted" style="margin-bottom:10px">This permanently removes the agent from Agent Fortress — end to end, no code or entries left behind:</div>
+    <div class="enforced"><b>Will be deleted:</b>
+      <div style="margin-top:6px">• the portable agent folder <code>ftes/${esc(a.folder)}/</code> (prompt, tools, knowledge)<br>
+      • its persisted runtime state &amp; icon assignment<br>
+      • its references in the interaction matrix</div></div>
+    <div id="derr"></div>
+    <div class="row" style="margin-top:14px;display:flex;gap:10px">
+      <button class="act danger" id="confirm">Delete permanently</button>
+      <button class="change" id="cancel">Cancel</button>
+    </div></div></div>`);
+  modal.querySelector('#confirm').onclick=async()=>{
+    const msg=modal.querySelector('#derr'); msg.innerHTML='deleting…';
+    try{
+      const r=await fetch(`/api/ftes/${encodeURIComponent(a.folder)}`,{method:'DELETE'});
+      const j=await r.json();
+      if(!r.ok){ msg.innerHTML=`<div class="alertbox">${esc(j.detail||'delete failed')}</div>`; return; }
+      msg.innerHTML=`<div class="okbox">Deleted. Removed:\n• ${(j.removed||[]).map(esc).join('\n• ')}</div>`;
+      await refreshAgents();
+      if(sel===a.folder){ sel=null; view='agent'; }
+      renderSide(); renderMain();
+      setTimeout(()=>modal.remove(),1100);
+    }catch(e){ msg.innerHTML=`<div class="alertbox">${esc(e.message)}</div>`; }
+  };
+  modal.querySelector('#cancel').onclick=()=>modal.remove();
+  modal.querySelector('.close').onclick=()=>modal.remove();
+  dismissable(modal);
+  document.body.appendChild(modal);
+}
+
+/* ---------- imported (onboarded) agent management ---------- */
+function openImportedMenu(e,a){
+  document.querySelectorAll('.ctxmenu').forEach(m=>m.remove());
+  const menu=el(`<div class="ctxmenu">
+    <button data-k="open">🔍 Review &amp; approve</button>
+    <button data-k="model">⚙️ Configure model</button>
+    <button data-k="icon">🖼 Change icon</button>
+    <button data-k="validate">✅ Validate</button>
+    <button data-k="policy">🧾 View generated policy</button>
+    <button data-k="integrity">🔒 Check integrity</button>
+    <button data-k="delete" class="danger">🗑 Delete agent</button></div>`);
+  menu.style.left=Math.min(e.clientX, window.innerWidth-220)+'px';
+  menu.style.top=Math.min(e.clientY, window.innerHeight-280)+'px';
+  const go=(fn)=>{menu.remove();fn();};
+  menu.querySelector('[data-k="open"]').onclick=()=>go(()=>{pendingImport=a.agent_id;view='Import Agent';renderSide();renderMain();});
+  menu.querySelector('[data-k="model"]').onclick=()=>go(()=>openImportedModelConfig(a));
+  menu.querySelector('[data-k="icon"]').onclick=()=>go(()=>openIconPicker(a,{base:`/api/agents/${encodeURIComponent(a.agent_id)}/icon`,curUrl:a.icon_url,name:a.agent_id,onDone:async()=>{await refreshImported();renderSide();}}));
+  menu.querySelector('[data-k="validate"]').onclick=()=>go(()=>importedValidate(a));
+  menu.querySelector('[data-k="policy"]').onclick=()=>go(()=>importedPolicy(a));
+  menu.querySelector('[data-k="integrity"]').onclick=()=>go(()=>importedIntegrity(a));
+  menu.querySelector('[data-k="delete"]').onclick=()=>go(()=>openImportedDelete(a));
+  document.body.appendChild(menu);
+  const close=(ev)=>{if(!menu.contains(ev.target)){menu.remove();document.removeEventListener('mousedown',close);}};
+  setTimeout(()=>document.addEventListener('mousedown',close),0);
+}
+function openImportedModelConfig(a){
+  return renderModelConfig({
+    base:`/api/agents/${encodeURIComponent(a.agent_id)}/model`,
+    title:`⚙️ Model for imported agent — ${esc(a.agent_id)}`,
+    desc:`Choose the model the Fortress governs for this imported agent. It brings its own code; this sets which provider/model its calls are routed to and allowed.`,
+    unsetNote:()=>`<b>Not set</b> — pick a provider and model.`,
+    savedNote:'Model governance saved for this agent.',
+    clearLabel:'Clear',
+    onSaved: async()=>{ await refreshImported(); renderSide(); },
+  });
+}
+function toast(html,ok){ const m=el(`<div class="modal"><div class="box"><button class="close">Close</button><div class="${ok?'okbox':'alertbox'}" style="margin:0">${html}</div></div></div>`); m.querySelector('.close').onclick=()=>m.remove(); dismissable(m); document.body.appendChild(m); }
+async function importedValidate(a){
+  toast('validating…',true);
+  const r=await api(`/api/agents/${encodeURIComponent(a.agent_id)}/validate`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({dynamic:false})});
+  const v=r.validation||{};
+  document.querySelectorAll('.modal').forEach(m=>m.remove());
+  toast(`<b>${esc(v.agent||r.status)}</b>${(v.restrictions||[]).length?'<br>• '+v.restrictions.map(esc).join('<br>• '):''}`, r.status==='READY');
+  await refreshImported(); renderSide();
+}
+async function importedIntegrity(a){
+  const r=await api(`/api/agents/${encodeURIComponent(a.agent_id)}/integrity`);
+  toast(`<b>${esc(r.result||'')}</b>${(r.reasons||[]).length?'<br>'+r.reasons.map(esc).join('<br>'):'<br>The sealed source is unchanged.'}`, r.ok);
+}
+async function importedPolicy(a){
+  const cfg=await api(`/api/agents/${encodeURIComponent(a.agent_id)}/config`);
+  const m=el(`<div class="modal"><div class="box"><button class="close">Close</button><h3>Generated Fortress policy — ${esc(a.agent_id)}</h3><div class="muted">Stored outside the agent, under the runtime config dir.</div><pre>${esc(JSON.stringify(cfg,null,2))}</pre></div></div>`);
+  m.querySelector('.close').onclick=()=>m.remove(); dismissable(m); document.body.appendChild(m);
+}
+function openImportedDelete(a){
+  const modal=el(`<div class="modal"><div class="box"><button class="close">Close</button>
+    <h3>Delete imported agent — ${esc(a.agent_id)}?</h3>
+    <div class="muted" style="margin-bottom:10px">Removes this imported agent from Agent Fortress end to end — nothing is left behind:</div>
+    <div class="enforced"><b>Will be deleted:</b><div style="margin-top:6px">• the sealed (read-only) copy of your agent &amp; its import record<br>• the generated Fortress runtime config for it</div></div>
+    <div id="derr"></div>
+    <div class="row" style="margin-top:14px;display:flex;gap:10px">
+      <button class="act danger" id="confirm">Delete permanently</button>
+      <button class="change" id="cancel">Cancel</button></div></div></div>`);
+  modal.querySelector('#confirm').onclick=async()=>{
+    modal.querySelector('#derr').innerHTML='deleting…';
+    const r=await fetch(`/api/agents/${encodeURIComponent(a.agent_id)}`,{method:'DELETE'});
+    const j=await r.json();
+    if(!r.ok){ modal.querySelector('#derr').innerHTML=`<div class="alertbox">${esc(j.detail||'delete failed')}</div>`; return; }
+    modal.querySelector('#derr').innerHTML=`<div class="okbox">Deleted. Removed: ${(j.removed||[]).map(esc).join(', ')}</div>`;
+    await refreshImported(); if(view==='Import Agent') renderMain(); renderSide();
+    setTimeout(()=>modal.remove(),1000);
+  };
+  modal.querySelector('#cancel').onclick=()=>modal.remove();
+  modal.querySelector('.close').onclick=()=>modal.remove();
+  dismissable(modal); document.body.appendChild(modal);
 }
 
 async function openGuardrailEditor(a){
@@ -395,8 +745,89 @@ async function openGuardrailEditor(a){
     }
   };
   modal.querySelector('.close').onclick=()=>modal.remove();
-  modal.onclick=(e)=>{if(e.target===modal)modal.remove();};
+  dismissable(modal);
   document.body.appendChild(modal);
+}
+
+async function openOutputEditor(a){
+  const cfg=await api(`/api/ftes/${encodeURIComponent(a.folder)}/output-contract`);
+  const o=cfg.output_contract||{};
+  const fmtOpts=['',...(cfg.formats||[])].map(f=>`<option value="${esc(f)}" ${o.expected_format===f||(!o.expected_format&&f==='')?'selected':''}>${esc(f||'(unset)')}</option>`).join('');
+  const clsOpts=['',...(cfg.classifications||[])].map(c=>`<option value="${esc(c)}" ${o.data_classification===c||(!o.data_classification&&c==='')?'selected':''}>${esc(c||'(unset)')}</option>`).join('');
+  const modal=el(`<div class="modal"><div class="box">
+    <button class="close">Close</button>
+    <h3>Output contract — ${esc(a.icon||'')} ${esc(a.role)}</h3>
+    <div class="muted" style="margin-bottom:10px">Agent-defined and <b>additive only</b> — it can add constraints the Fortress validates, never disable or weaken a control. The Fortress governs release.</div>
+    <div class="enforced"><b>Fortress-enforced (cannot be weakened):</b> ${
+      Object.entries(cfg.fortress_controls).filter(([,c])=>c.mandatory).map(([k])=>`<span class="pill">${esc((OUTPUT_CONTROL_LABELS&&OUTPUT_CONTROL_LABELS[k])||k)}</span>`).join(' ')
+    }</div>
+    <div id="alert"></div>
+
+    <div class="section-title">Expected format</div>
+    <select id="ofmt">${fmtOpts}</select>
+
+    <div class="section-title">Required fields <span class="muted">(json/structured only; comma-separated)</span></div>
+    <input id="oreq" placeholder="e.g. id, title, severity" value="${esc((o.required_fields||[]).join(', '))}"/>
+    <div class="section-title">Forbidden fields <span class="muted">(comma-separated)</span></div>
+    <input id="ofor" placeholder="e.g. internal_notes" value="${esc((o.forbidden_fields||[]).join(', '))}"/>
+
+    <div class="section-title">Grounding</div>
+    <label class="chk"><input type="checkbox" id="ocite" ${o.citations_expected?'checked':''}/> output cites evidence (Fortress verifies citations resolve)</label>
+
+    <div class="section-title">Disclaimer categories <span class="muted">(drive Fortress disclaimers; comma-separated)</span></div>
+    <input id="ocat" placeholder="${esc((cfg.disclaimer_categories||[]).join(', ')||'e.g. financial')}" value="${esc((o.categories||[]).join(', '))}"/>
+
+    <div class="section-title">Declared data classification</div>
+    <select id="ocls">${clsOpts}</select>
+
+    <div class="row" style="margin-top:14px"><button class="act" id="save">Save output contract</button></div>
+    </div></div>`);
+
+  const csv=s=>s.split(',').map(x=>x.trim()).filter(Boolean);
+  modal.querySelector('#save').onclick=async()=>{
+    const payload={};
+    const fmt=modal.querySelector('#ofmt').value; if(fmt) payload.expected_format=fmt;
+    const req=csv(modal.querySelector('#oreq').value); if(req.length) payload.required_fields=req;
+    const forb=csv(modal.querySelector('#ofor').value); if(forb.length) payload.forbidden_fields=forb;
+    if(modal.querySelector('#ocite').checked) payload.citations_expected=true;
+    const cat=csv(modal.querySelector('#ocat').value); if(cat.length) payload.categories=cat;
+    const cls=modal.querySelector('#ocls').value; if(cls) payload.data_classification=cls;
+
+    const alert=modal.querySelector('#alert'); alert.innerHTML='saving…';
+    const res=await api(`/api/ftes/${encodeURIComponent(a.folder)}/output-contract`,{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
+    if(res.ok){
+      alert.innerHTML='<div class="okbox">Saved. Output contract updated — additive, validated against the Fortress output policy.</div>';
+      await refreshAgents(); renderSide();
+      setTimeout(()=>{modal.remove();},900);
+    }else{
+      const vs=(res.violations||[]).map(v=>`• [${esc(v.control)}] ${esc(v.reason)}`).join('\n');
+      alert.innerHTML=`<div class="alertbox"><b>Rejected — would contradict the Fortress policy or itself:</b>\n${esc(res.error||'')}${vs?'\n'+vs:''}</div>`;
+    }
+  };
+  modal.querySelector('.close').onclick=()=>modal.remove();
+  dismissable(modal);
+  document.body.appendChild(modal);
+}
+
+async function fortressModelView(w){
+  const cfg=await api('/api/fortress/model');
+  const cur=cfg.current||{};
+  w.innerHTML='<h2>🧠 Fortress System Model</h2><p class="muted">A dedicated LLM for AgentFortress’s own harness-level administrative &amp; security tasks (e.g. AI-assisted risk summaries during agent import, policy/security triage). It is <b>reserved for the harness</b> — never shared with or inherited by any agent, not even the Manager.</p>';
+  const card=el(`<div class="card" style="border-left-color:${cfg.configured?'#1a7f47':'#b7791f'}">
+    <div style="display:flex;justify-content:space-between;align-items:center">
+      <b>Current</b>
+      <button class="btn" id="cfgBtn">${cfg.configured?'Change model':'Configure model'}</button>
+    </div>
+    <div style="margin-top:10px">${cfg.configured
+      ? `<span class="rk STANDARD">✓ configured</span> &nbsp; <b>${esc(cur.label)}</b> · <code>${esc(cur.model)}</code>${cur.requires_key||cur.api_key_env?(cur.key_present?' · ✓ key present':' · ⚠ key missing'):''}`
+      : `<div class="alertbox" style="margin:0">⚠ Not configured. Harness-level model tasks are unavailable until an administrator sets this dedicated model. This does not affect agents — they have their own models.</div>`}</div>
+  </div>`);
+  card.querySelector('#cfgBtn').onclick=()=>openFortressModelConfig();
+  w.appendChild(card);
+  w.appendChild(el(`<div class="card"><b>Why separate?</b><div class="muted" style="margin-top:6px">
+    • The harness performs its own privileged/security work; mixing that with an agent’s model would blur accountability and data boundaries.<br>
+    • Agents resolve their model from their own per-agent config; the Fortress model is stored separately (<code>.harness/fortress_model.json</code>) and read only by the harness.<br>
+    • If unset, harness features fail with a clear message rather than silently borrowing a model.</div></div>`));
 }
 
 /* ---------- fortress views ---------- */
@@ -404,7 +835,8 @@ function fortressView(name){
   const wrap=el('<div class="view"></div>');
   wrap.innerHTML=`<h2>${esc(name)}</h2><p class="muted">loading…</p>`;
   const load={
-    'Prompt Security':promptSecView,
+    'Import Agent':importAgentView,'Fortress Model':fortressModelView,
+    'Prompt Security':promptSecView,'Output Security':outputSecView,
     'Guardrails':guardView,'Interaction Matrix':matrixView,'Scope':scopeView,
     'Audit':auditView,'Evals':evalsView,'Import':importView,
   }[name];
@@ -418,6 +850,44 @@ const CONTROL_LABELS={
   role_separation:'Role Separation', prompt_rewriting:'Prompt Rewriting Validation',
   template_validation:'Prompt Template Validation',
 };
+const OUTPUT_CONTROL_LABELS={
+  response_validation:'Response Validation', format_enforcement:'Format Enforcement',
+  secret_detection:'Secret Detection', pii_masking:'PII Masking',
+  policy_filters:'Policy Filters', restricted_topics:'Restricted Topics',
+  content_moderation:'Content Moderation', toxicity:'Toxicity', hallucination:'Hallucination Check',
+  citations:'Citation Validation', safety_disclaimer:'Safety Disclaimers',
+};
+async function outputSecView(w){
+  const os=await api('/api/output-security');
+  const ftes=await api('/api/ftes');
+  w.innerHTML='<h2>Output Security</h2><p class="muted">Agent creates content; the Fortress governs release. Two segregated levels that cannot contradict: the Fortress enforces a mandatory baseline (admin-controlled), and each agent may only <b>add</b> constraints on top.</p>';
+  // Fortress-enforced controls (read-only, administrator-controlled).
+  const fc=el(`<div class="card" style="border-left-color:#d1435b">
+    <b>Fortress Controls</b> <span class="pill">enforced · administrator-controlled</span>
+    <div class="muted" style="margin:4px 0 10px">Every externally-visible output passes this release pipeline. Mandatory controls cannot be disabled by an agent or a profile.
+      Master: ${os.enabled?'enabled':'disabled'} · fail-closed: ${os.fail_closed} · audit redaction: ${os.redact_values_in_audit}</div></div>`);
+  const t=el('<table><thead><tr><th>control</th><th>status</th><th>action</th><th>mandatory</th></tr></thead><tbody></tbody></table>');
+  Object.entries(os.controls).forEach(([k,c])=>t.querySelector('tbody').appendChild(el(
+    `<tr><td>${esc(OUTPUT_CONTROL_LABELS[k]||k)}</td>
+      <td class="${c.enabled?'allow':'deny'}">${c.enabled?'✓ on':'✗ off'}</td>
+      <td>${esc(c.action)}</td>
+      <td>${c.mandatory?'🔒 yes':'no'}</td></tr>`)));
+  fc.appendChild(t); w.appendChild(fc);
+
+  // Agent-declared output contracts (additive; the Fortress validates + enforces).
+  const ac=el(`<div class="card"><b>Agent Output Contracts</b> <span class="pill">agent-defined · additive</span>
+    <div class="muted" style="margin:4px 0 10px">Right-click an agent → “Edit output contract”. A contract can only add constraints the Fortress validates; it can never weaken a control.</div></div>`);
+  const at=el('<table><thead><tr><th>agent</th><th>format</th><th>required</th><th>forbidden</th><th>cites</th><th>categories</th><th>classification</th></tr></thead><tbody></tbody></table>');
+  ftes.forEach(f=>{const o=f.output_contract||{};at.querySelector('tbody').appendChild(el(
+    `<tr><td>${esc(f.icon||'')} ${esc(f.role)}</td>
+      <td>${esc(o.expected_format||'')||'<span class="muted">—</span>'}</td>
+      <td>${(o.required_fields||[]).map(esc).join(', ')||'<span class="muted">—</span>'}</td>
+      <td>${(o.forbidden_fields||[]).map(esc).join(', ')||'<span class="muted">—</span>'}</td>
+      <td>${o.citations_expected?'✓':'<span class="muted">—</span>'}</td>
+      <td>${(o.categories||[]).map(esc).join(', ')||'<span class="muted">—</span>'}</td>
+      <td>${esc(o.data_classification||'')||'<span class="muted">—</span>'}</td></tr>`));});
+  ac.appendChild(at); w.appendChild(ac);
+}
 async function promptSecView(w){
   const ps=await api('/api/prompt-security');
   const ftes=await api('/api/ftes');
@@ -488,6 +958,174 @@ async function importView(w){w.innerHTML='<h2>Agent import — validate an agent
   w.querySelector('#val').onclick=async()=>{const out=w.querySelector('#vout');out.style.display='block';out.textContent='validating…';
     const r=await api('/api/ftes/validate',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({yaml:w.querySelector('#ay').value})});
     out.textContent=r.ok?`OK — role "${r.role}"`+(r.warnings&&r.warnings.length?`\nwarnings:\n- ${r.warnings.join('\n- ')}`:''):`INVALID:\n- ${(r.errors||[]).join('\n- ')}`;};}
+
+/* ---------- Import Agent wizard (bring your agent exactly as built) ---------- */
+const RISK_ICON={STANDARD:'✓',RESTRICTED:'⚠',CRITICAL:'⛔'};
+async function importAgentView(w){
+  w.innerHTML='<h2>Import Agent</h2><p class="muted">Bring your agent exactly as built — folder or .zip. The Fortress seals an immutable copy, analyses it, and generates governance <b>around</b> it. Your source is never modified.</p>';
+  w.appendChild(el('<div class="steps"><div class="st on" id="s1">1 · Upload</div><div class="st" id="s2">2 · Analyse</div><div class="st" id="s3">3 · Review</div><div class="st" id="s4">4 · Approve</div></div>'));
+  const body=el('<div id="wizbody"></div>'); w.appendChild(body);
+
+  // existing imported agents
+  const agents=await api('/api/agents').catch(()=>[]);
+  const up=el(`<div class="card"><b>Step 1 — Upload</b>
+    <div class="drop" id="drop">⬆️ Drag &amp; drop an agent <b>.zip</b> here — or choose a <b>.zip</b> or a <b>folder</b> below</div>
+    <input type="file" id="file" accept=".zip" style="display:none"/>
+    <input type="file" id="folder" webkitdirectory directory multiple style="display:none"/>
+    <div class="row" style="margin-top:10px;display:flex;gap:8px">
+      <button class="btn" id="chooseZip" type="button">📦 Choose .zip</button>
+      <button class="btn" id="chooseFolder" type="button" style="background:#556">📁 Choose folder</button>
+    </div>
+    <div class="pirow" style="margin-top:10px"><input class="idf" id="aid" placeholder="agent id (optional)"/>
+      <input id="fname" placeholder="nothing selected" disabled/></div>
+    <div id="err"></div>
+    <div class="row" style="margin-top:10px"><button class="act" id="go" disabled>Import Agent</button></div>
+  </div>`);
+  body.appendChild(up);
+  if(agents.length){
+    const list=el('<div class="card"><b>Imported agents</b> <span class="muted">— click to review · right-click for all options</span><table><thead><tr><th>agent</th><th>runtime</th><th>risk</th><th>status</th><th></th></tr></thead><tbody></tbody></table></div>');
+    agents.forEach(a=>{const tr=el(`<tr style="cursor:pointer"><td>${esc(a.agent_id)}</td><td>${esc(a.framework||a.runtime||'')}</td><td><span class="rk ${esc(a.risk||'STANDARD')}">${esc(a.risk||'-')}</span></td><td>${esc(a.status)}</td><td style="text-align:right"><button class="change" title="Manage">⋮</button></td></tr>`);
+      tr.onclick=(e)=>{ if(e.target.tagName==='BUTTON'){openImportedMenu(e,a);} else {review(a.agent_id);} };
+      tr.oncontextmenu=(e)=>{e.preventDefault();openImportedMenu(e,a);};
+      list.querySelector('tbody').appendChild(tr);});
+    body.appendChild(list);
+  }
+
+  const drop=up.querySelector('#drop'),fileIn=up.querySelector('#file'),folderIn=up.querySelector('#folder'),go=up.querySelector('#go'),fname=up.querySelector('#fname');
+  let chosen=null;   // {kind:'zip', file} | {kind:'folder', files, name}
+  const setChosen=(c)=>{chosen=c;fname.value=c?c.name:'';go.disabled=!c;};
+  up.querySelector('#chooseZip').onclick=()=>fileIn.click();
+  up.querySelector('#chooseFolder').onclick=()=>folderIn.click();
+  drop.onclick=()=>fileIn.click();
+  fileIn.onchange=()=>{const f=fileIn.files[0];setChosen(f?{kind:'zip',file:f,name:f.name}:null);};
+  folderIn.onchange=()=>{const fs=folderIn.files;if(fs&&fs.length){const top=(fs[0].webkitRelativePath||fs[0].name).split('/')[0];setChosen({kind:'folder',files:fs,name:`${top}/  (${fs.length} files)`});}};
+  drop.ondragover=(e)=>{e.preventDefault();drop.classList.add('hot');};
+  drop.ondragleave=()=>drop.classList.remove('hot');
+  drop.ondrop=(e)=>{e.preventDefault();drop.classList.remove('hot');const f=e.dataTransfer.files[0];setChosen(f?{kind:'zip',file:f,name:f.name}:null);};
+
+  go.onclick=async()=>{
+    if(!chosen)return;
+    setStep(2); body.innerHTML='';
+    const prog=el(`<div class="card"><b>Step 2 — Analysing agent…</b><div class="prog" id="prog"></div></div>`);
+    body.appendChild(prog);
+    const lines=['Runtime detected','Framework detected','Models detected','Skills detected','Tools detected','External services detected','Data access analysed','Security analysis completed'];
+    lines.forEach((t,i)=>setTimeout(()=>{const ln=prog.querySelector('#prog').appendChild(el(`<div class="line"><span>⏳</span> ${esc(t)}</div>`));setTimeout(()=>{ln.classList.add('done');ln.firstChild.textContent='✓';},250);},i*120));
+    const fd=new FormData();
+    if(chosen.kind==='zip'){ fd.append('file',chosen.file); }
+    else { for(const f of chosen.files){ fd.append('files', f, f.webkitRelativePath||f.name); } }
+    const aid=up.querySelector('#aid').value.trim();if(aid)fd.append('agent_id',aid);
+    try{
+      const r=await fetch('/api/agents/import',{method:'POST',body:fd});
+      const j=await r.json();
+      if(!r.ok){setStep(1);body.innerHTML='';body.appendChild(up);up.querySelector('#err').innerHTML=`<div class="alertbox">${esc(j.detail||'import failed')}</div>`;return;}
+      await refreshImported(); renderSide(); setTimeout(()=>review(j.agent_id),Math.max(400,lines.length*120));
+    }catch(e){setStep(1);body.innerHTML='';body.appendChild(up);up.querySelector('#err').innerHTML=`<div class="alertbox">${esc(e.message)}</div>`;}
+  };
+
+  function setStep(n){for(let i=1;i<=4;i++){document.getElementById('s'+i)?.classList.toggle('on',i<=n);}}
+
+  async function review(agentId){
+    setStep(4);
+    const rec=await api(`/api/agents/${encodeURIComponent(agentId)}`);
+    const integ=await api(`/api/agents/${encodeURIComponent(agentId)}/integrity`).catch(()=>({result:'?'}));
+    const a=rec.analysis||{};const risk=(a.risk||{}).level||'STANDARD';
+    body.innerHTML='';
+    const head=el(`<div class="card">
+      <div style="display:flex;justify-content:space-between;align-items:center">
+        <div><b style="font-size:16px">${esc(rec.agent_id)}</b> <span class="muted">${esc((a.runtime||{}).primary_language||'')} ${a.framework&&a.framework.framework!=='custom'?'/ '+esc(a.framework.framework):''}</span></div>
+        <span class="rk ${esc(risk)}">${RISK_ICON[risk]||''} ${esc(risk)}</span>
+      </div>
+      <div class="muted" style="margin-top:6px">Recommended governance: <b>${esc((a.risk||{}).recommended_profile||'standard')}</b> — ${esc(((a.risk||{}).reasons||[]).slice(0,3).join('; '))}</div>
+      <div class="enforced" style="margin-top:10px;border-left-color:${integ.result==='AGENT_INTEGRITY_VERIFIED'?'#1a7f47':'#b1283e'}">
+        <b>Integrity:</b> ${integ.result==='AGENT_INTEGRITY_VERIFIED'?'✓ Original source preserved &amp; sealed read-only':'⚠ '+esc(integ.result)} · source hash ${esc((rec.integrity||{}).agent_package_hash||'').slice(0,12)}…
+      </div>
+    </div>`);
+    body.appendChild(head);
+
+    // review grid
+    const grid=el('<div class="revgrid"></div>');
+    const ext=[...new Set((a.models||[]).map(m=>m.provider).concat((a.network||[]).map(n=>n.destination)))];
+    grid.appendChild(cell('External services', ext.length?ext.map(esc).join('<br>'):'<span class="muted">none</span>'));
+    grid.appendChild(cell('Data', (a.data||[]).length?(a.data||[]).map(d=>esc(d.data_class)).join('<br>'):'<span class="muted">none detected</span>'));
+    grid.appendChild(cell('Secrets (names only)', (a.secrets||[]).filter(s=>!s.hardcoded_finding).map(s=>esc(s.variable_name)).join('<br>')||'<span class="muted">none</span>'));
+    const sec=(a.security_findings||[]);
+    grid.appendChild(cell('Security findings', sec.length?sec.map(f=>`⚠ ${esc(f.code)}`).join('<br>'):'<span class="muted">none</span>'));
+    body.appendChild(grid);
+
+    // Skills — enable toggles (presence != enablement)
+    const enabled=new Set(rec.enabled_skills||[]);
+    const skillCard=el('<div class="card"><b>Skills</b> <span class="muted">— enabling never modifies skill code; the Fortress governs the capabilities it needs</span><div id="sk"></div></div>');
+    (a.skills||[]).forEach(s=>{
+      const row=el(`<label class="chk"><input type="checkbox" value="${esc(s.skill_id)}" ${enabled.has(s.skill_id)?'checked':''}/>
+        ${RISK_ICON[s.risk_level]||'•'} <b>${esc(s.skill_name||s.skill_id)}</b>
+        <span class="rk ${esc(s.risk_level)}">${esc(s.risk_level)}</span>
+        <span class="muted">${esc((s.derived_capabilities||[]).join(', '))}</span></label>`);
+      skillCard.querySelector('#sk').appendChild(row);
+    });
+    if(!(a.skills||[]).length) skillCard.querySelector('#sk').innerHTML='<span class="muted">no skills detected</span>';
+    body.appendChild(skillCard);
+
+    // Capabilities — approve checkboxes (detection != authorization; default denied)
+    const approved=new Set(rec.approved_capabilities||[]);
+    const capCard=el('<div class="card"><b>Capabilities</b> <span class="muted">— detected ≠ authorized. Nothing runs until you approve it; the rest stay denied.</span><div id="cp"></div></div>');
+    [...new Set((a.capabilities||[]).map(c=>c.name))].forEach(name=>{
+      const row=el(`<label class="chk"><input type="checkbox" value="${esc(name)}" ${approved.has(name)?'checked':''}/> ${esc(name)}</label>`);
+      capCard.querySelector('#cp').appendChild(row);
+    });
+    if(!(a.capabilities||[]).length) capCard.querySelector('#cp').innerHTML='<span class="muted">no external capabilities detected</span>';
+    body.appendChild(capCard);
+
+    const sb=await api('/api/sandbox/status').catch(()=>({docker_available:false,detail:''}));
+    const act=el(`<div class="card"><div id="amsg"></div>
+      <div class="section-title">Validation <span class="muted">(optional — your choice)</span></div>
+      <label class="chk"><input type="checkbox" id="dynrun" ${sb.docker_available?'':'disabled'}/>
+        <b>Run the agent in a secure sandbox</b> to watch what it really does${sb.docker_available?'':' <span class="muted">— needs Docker running</span>'}</label>
+      <div class="muted" style="margin:4px 0 10px">
+        <b>Off</b> = quick safety checks only; the agent is <b>not run</b>.<br>
+        <b>On</b> = the Fortress runs your agent in an isolated, throwaway container with <b>no internet and no real keys</b>, watches which sites/models it tries to reach and what files it writes, and compares that to the analysis. Your source is never changed.${sb.docker_available?'':'<br><b>To enable:</b> start Docker Desktop, then reopen this page.'}</div>
+      <div class="row" style="display:flex;gap:10px">
+        <button class="act" id="approve">Approve &amp; Import</button>
+        <button class="btn" id="validate" style="background:#556">Validate</button>
+        <button class="change" id="reject">Reject</button>
+        <a class="change" id="cfg" style="margin-left:auto;cursor:pointer">View generated policy</a>
+      </div></div>`);
+    body.appendChild(act);
+
+    act.querySelector('#approve').onclick=async()=>{
+      const skills=[...skillCard.querySelectorAll('#sk input:checked')].map(i=>i.value);
+      const caps=[...capCard.querySelectorAll('#cp input:checked')].map(i=>i.value);
+      const r=await api(`/api/agents/${encodeURIComponent(agentId)}/approve`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({enabled_skills:skills,approved_capabilities:caps})});
+      act.querySelector('#amsg').innerHTML=`<div class="okbox">Approved. Status: <b>${esc(r.status)}</b>. Governance generated externally — source untouched.</div>`; await refreshImported(); renderSide();
+    };
+    act.querySelector('#validate').onclick=async()=>{
+      const dynamic=act.querySelector('#dynrun').checked;
+      act.querySelector('#amsg').innerHTML = dynamic ? 'running the agent in a secure sandbox… (this can take a minute)' : 'running safety checks…';
+      const r=await api(`/api/agents/${encodeURIComponent(agentId)}/validate`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({dynamic,network:'observe'})});
+      const v=r.validation||{}, o=v.observations||{};
+      let extra='';
+      if(v.dynamic_performed){
+        extra += `\n▶ Ran the agent in the sandbox (exit code ${o.exit_code}).`;
+        if((o.new_destinations||[]).length) extra += `\n⚠ It reached sites NOT seen in analysis: ${o.new_destinations.join(', ')} — review before approving.`;
+        if((o.confirmed_destinations||[]).length) extra += `\n✓ Reached expected: ${o.confirmed_destinations.join(', ')}`;
+        if((o.filesystem_writes||[]).length) extra += `\nWrote ${o.filesystem_writes.length} file(s) in its workspace.`;
+        if(!(o.new_destinations||[]).length && !(o.filesystem_writes||[]).length) extra += `\nNo surprising behaviour observed.`;
+      } else if(dynamic && o.dynamic){
+        extra += `\nℹ The live run didn’t happen: ${(o.dynamic||[]).join(' ')}`;
+      } else if(!dynamic){
+        extra += `\nStatic checks only (agent not run).`;
+      }
+      const cls=r.status==='READY'?'okbox':'alertbox';
+      act.querySelector('#amsg').innerHTML=`<div class="${cls}"><b>${esc(v.agent||r.status)}</b>${esc(extra)}${(v.restrictions||[]).length?'\n• '+v.restrictions.map(esc).join('\n• '):''}${(v.remediation||[]).length?'\nRemediation: '+v.remediation.map(esc).join('; '):''}</div>`;
+    };
+    act.querySelector('#reject').onclick=async()=>{await api(`/api/agents/${encodeURIComponent(agentId)}/reject`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({reason:'rejected by admin'})}); await refreshImported(); renderSide(); importAgentView(w);};
+    act.querySelector('#cfg').onclick=async()=>{const cfg=await api(`/api/agents/${encodeURIComponent(agentId)}/config`);const m=el(`<div class="modal"><div class="box"><button class="close">Close</button><h3>Generated Fortress policy</h3><div class="muted">Stored outside the agent, under the runtime config dir.</div><pre>${esc(JSON.stringify(cfg,null,2))}</pre></div></div>`);m.querySelector('.close').onclick=()=>m.remove();dismissable(m);document.body.appendChild(m);};
+  }
+
+  function cell(title,html){return el(`<div class="cell"><h4>${esc(title)}</h4><div>${html}</div></div>`);}
+
+  // Opened from the sidebar "Imported Agents" list → jump straight to its review.
+  if(pendingImport){ const id=pendingImport; pendingImport=null; review(id); }
+}
 
 boot();
 </script>

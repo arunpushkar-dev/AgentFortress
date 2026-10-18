@@ -18,6 +18,7 @@ from harness.context.history import FullHistory, HistoryStrategy
 from harness.context.sanitize import strip_untrusted
 from harness.fte.registry import FTE
 from harness.guardrails import GuardrailEngine, GuardrailProfile, SessionGuard
+from harness.guardrails.output.engine import OutputGuard, OutputGuardEngine
 from harness.guardrails.prompt.firewall import PromptFirewall
 from harness.llm.base import LLMClient
 from harness.loop.react import ReActAgent
@@ -43,6 +44,7 @@ class RunnableAgent:
     memory: MemoryManager | None = None
     observer: object | None = None
     firewall: object | None = None
+    output_guard: object | None = None
 
     def run(self, task: str):
         # Fresh per-turn counters each task (rate/consumption caps are per turn).
@@ -72,6 +74,7 @@ def build_agent(
     delegation_depth: int = 0,
     observer=None,
     session_id: str = "",
+    output_channel: str = "user",
 ) -> RunnableAgent:
     """Assemble a guarded ReAct agent for an FTE using its guardrail profile.
 
@@ -134,6 +137,21 @@ def build_agent(
     # an unauthorized context variable in the template.
     base_prompt = firewall.build_system_prompt(base_prompt, fte.system_prompt_text())
 
+    # --- Output Guard (Fortress-owned output governance) --------------------- #
+    # Agent creates content; the Fortress governs release. The engine holds the
+    # mandatory baseline (settings.output_security); the per-session guard carries
+    # this FTE's additive output contract + the profile's tighten-only overrides,
+    # and runs the release pipeline on every FINAL before it leaves the loop.
+    output_engine = OutputGuardEngine(settings.output_security, ledger=ledger)
+    output_guard = OutputGuard(
+        output_engine,
+        channel=output_channel,
+        agent_id=fte.role,
+        output_contract=fte.manifest.output_contract,
+        profile_overrides=profile.output_guardrails.controls,
+        session_id=session_id,
+    )
+
     # Sanitise untrusted tool output when the profile asks for it (ASI01/LLM01).
     if profile.input.strip_untrusted_instructions:
         max_chars = profile.input.max_chars
@@ -162,6 +180,7 @@ def build_agent(
         observation_filter=obs_filter,
         observer=observer,
         prompt_firewall=firewall,  # <- every model call passes through the Prompt Firewall
+        output_guard=output_guard,  # <- every FINAL passes through the Output Guard before release
     )
     return RunnableAgent(
         fte=fte,
@@ -173,6 +192,7 @@ def build_agent(
         memory=memory,
         observer=observer,
         firewall=firewall,
+        output_guard=output_guard,
     )
 
 
@@ -211,6 +231,7 @@ def build_broker(
             ledger=ledger,
             broker=holder.get("broker"),
             delegation_depth=depth,
+            output_channel="a2a",  # a delegated agent's FINAL returns over A2A
         )
 
     broker = A2ABroker(cards, settings.matrix, engine, profiles, agent_factory, ledger=ledger)

@@ -28,12 +28,23 @@ def state_dir() -> Path:
 
 
 class FTEState(BaseModel):
-    """What the wizard persists per FTE."""
+    """What the per-agent model wizard persists per FTE.
+
+    ``backend`` is a catalog name (``settings/harness.yaml`` → ``backends``) or the
+    literal ``"custom"`` for an operator-defined OpenAI-compatible endpoint. For a
+    custom backend the connection is fully described here (``base_url`` + optional
+    ``api_key_env`` + ``label``). A secret VALUE is never stored here — only the
+    NAME of the env var that holds it (the value lives in ``.env`` / the host env).
+    """
 
     model_config = ConfigDict(extra="forbid")
 
     backend: str
     model: str
+    # Only meaningful when backend == "custom":
+    base_url: str | None = None
+    api_key_env: str | None = None
+    label: str | None = None
 
 
 def _state_path(folder_name: str, state_dir_override: Path | None = None) -> Path:

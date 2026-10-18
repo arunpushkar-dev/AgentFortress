@@ -41,7 +41,11 @@ class OpenAICompatibleClient:
                 f"'{self.backend.api_key_env}' but it is not set."
             )
         # Keyless backends (Ollama) still need a non-empty string for the SDK.
-        self._client = OpenAI(base_url=self.backend.base_url, api_key=api_key or "not-needed")
+        self._client = OpenAI(
+            base_url=self.backend.base_url,
+            api_key=api_key or "not-needed",
+            default_headers=self.backend.extra_headers or None,
+        )
         return self._client
 
     def chat(self, messages: list[Message], **kwargs: Any) -> LLMResponse:
@@ -49,6 +53,9 @@ class OpenAICompatibleClient:
         payload: dict[str, Any] = {
             "model": self.model,
             "messages": [m.to_dict() for m in messages],
+            # Some OpenAI-compatible providers (Anthropic's compat endpoint) REQUIRE
+            # max_tokens; others treat it as optional. A caller kwarg can override.
+            "max_tokens": self.backend.max_tokens,
         }
         if self.backend.extra_body:
             payload["extra_body"] = self.backend.extra_body

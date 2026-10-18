@@ -117,6 +117,13 @@ class PromptProfileRules(_Block):
     controls: dict[str, dict] = Field(default_factory=dict)
 
 
+class OutputProfileRules(_Block):
+    """Profile-level output governance (Fortress-owned). ``controls`` are tighten-only
+    overrides to the global output-security policy (validated at load)."""
+
+    controls: dict[str, dict] = Field(default_factory=dict)
+
+
 class GuardrailProfile(BaseModel):
     """The full profile. Loaded from ``settings/guardrails/<name>.yaml``."""
 
@@ -135,3 +142,6 @@ class GuardrailProfile(BaseModel):
     resources: ResourceRules = Field(default_factory=ResourceRules)
     audit: AuditRules = Field(default_factory=AuditRules)
     prompt: PromptProfileRules = Field(default_factory=PromptProfileRules)
+    # Profile-level OUTPUT-GUARDRAIL overrides (tighten-only). Distinct from the
+    # legacy `output` block (OutputRules: redact_secrets/block_patterns).
+    output_guardrails: OutputProfileRules = Field(default_factory=OutputProfileRules)

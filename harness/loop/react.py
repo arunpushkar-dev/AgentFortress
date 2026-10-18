@@ -141,6 +141,7 @@ class ReActAgent:
         observation_filter: ObservationFilter | None = None,
         observer=None,
         prompt_firewall=None,
+        output_guard=None,
     ) -> None:
         self.llm = llm
         self.registry = registry
@@ -156,6 +157,8 @@ class ReActAgent:
         self.observer = observer
         # The Fortress Prompt Firewall runs before every model call (set by runtime).
         self.prompt_firewall = prompt_firewall
+        # The Fortress Output Guard governs the final output before it is released.
+        self.output_guard = output_guard
         system = base_system_prompt + PROTOCOL + build_tool_docs(registry, tool_grants)
         self.messages: list[Message] = [Message("system", system)]
 
@@ -183,6 +186,8 @@ class ReActAgent:
         import time as _time
 
         self.messages.append(Message("user", task))
+        evidence: list[str] = []  # tool observations available as evidence for the output guard
+        provenance: set[str] = set()
 
         for step in range(1, self.step_budget + 1):
             # Fortress Prompt Firewall: evaluate the prompt BEFORE every model call.
@@ -203,7 +208,7 @@ class ReActAgent:
             action, final = parse_step(response.content)
 
             if final is not None:
-                yield {"type": "final", "step": step, "content": final, "stopped_reason": "final"}
+                yield self._finalize(final, step, "final", evidence, provenance)
                 return
 
             assert action is not None
@@ -226,6 +231,9 @@ class ReActAgent:
                 obs = self.observation_filter(result.observation())
                 record = ToolCallRecord(name, args, allowed=True, observation=obs)
 
+            if allowed and ok:
+                evidence.append(obs)
+                provenance.add(name)
             if self.observer is not None:
                 self.observer.record_tool_call(name, allowed, _time.perf_counter() - t0, ok)
             self.messages.append(Message("user", f"OBSERVATION: {obs}"))
@@ -238,9 +246,27 @@ class ReActAgent:
                 "record": record,
             }
 
-        yield {
+        yield self._finalize(
+            "(stopped: step budget exhausted)", self.step_budget, "budget", evidence, provenance
+        )
+
+    def _finalize(self, content, step, base_reason, evidence, provenance) -> dict:
+        """Release the final output ONLY through the Fortress Output Guard."""
+        if self.output_guard is None:
+            return {
+                "type": "final",
+                "step": step,
+                "content": content,
+                "stopped_reason": base_reason,
+            }
+        decision = self.output_guard.review(
+            content, evidence="\n".join(evidence), provenance_ids=provenance
+        )
+        reason = base_reason if decision.allowed else f"output_{decision.effect}"
+        return {
             "type": "final",
-            "step": self.step_budget,
-            "content": "(stopped: step budget exhausted)",
-            "stopped_reason": "budget",
+            "step": step,
+            "content": decision.released_content,
+            "stopped_reason": reason,
+            "output_decision": decision.as_dict(),
         }

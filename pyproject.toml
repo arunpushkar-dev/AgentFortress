@@ -24,6 +24,10 @@ target-version = "py311"
 select = ["E", "F", "I", "UP", "B"]
 ignore = ["E501"]  # black owns line length
 
+[tool.ruff.lint.flake8-bugbear]
+# FastAPI's parameter markers are calls-in-defaults by design (not B008 bugs).
+extend-immutable-calls = ["fastapi.File", "fastapi.Form", "fastapi.Query", "fastapi.Depends"]
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 addopts = "-q"

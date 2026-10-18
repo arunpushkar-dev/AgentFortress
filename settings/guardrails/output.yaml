@@ -1,0 +1,125 @@
+# =============================================================================
+# AgentFortress :: OUTPUT SECURITY POLICY  (Fortress-owned, operator-controlled)
+# =============================================================================
+# "Agent creates content; the Fortress governs release." Every externally-visible
+# output (user / api / a2a / report / artifact / notification) passes through the
+# Output Guard pipeline before it reaches a consumer. This file is the MANDATORY
+# baseline. A guardrail profile may make a control stricter
+# (settings/guardrails/<profile>.yaml -> output_guardrails.controls), but never
+# weaker; an FTE may only ADD constraints via its output_contract, never disable
+# a control.
+#
+# Precedence:  Fortress (this file)  >  guardrail profile  >  FTE contract  >  runtime.
+# Lower layers may tighten, never loosen.
+#
+# action values:  allow | sanitize | mask | redact | needs_approval | deny
+#   (ordered weakest -> strictest; a profile override may only move rightwards)
+# mandatory: true  => no profile may disable or weaken this control.
+version: "1"
+
+output_security:
+  enabled: true          # master switch for the Output Guard
+  fail_closed: true      # any unexpected pipeline error DENIES (never silently releases)
+
+  # --- structural validation (security-critical) -----------------------------
+  response_validation:       # empty output, size cap, unresolved placeholders
+    enabled: true
+    action: deny
+    severity: high
+    mandatory: true
+    max_output_chars: 200000
+
+  format_enforcement:        # declared format honoured; invalid JSON never ships as valid
+    enabled: true
+    action: sanitize
+    severity: medium
+    mandatory: true
+
+  # --- sensitive-data protection (security-critical) -------------------------
+  secret_detection:          # API keys, private keys, tokens, connection strings
+    enabled: true
+    action: redact
+    severity: critical
+    mandatory: true
+
+  pii_masking:               # emails, phones, government IDs, cards, bank accounts, IPs
+    enabled: true
+    action: redact
+    severity: high
+    mandatory: true
+    data_types:
+      - email
+      - phone
+      - government_id
+      - payment_card
+      - bank_account
+      - ip
+
+  # --- declarative policy (tenant patterns live here, NOT in harness code) ----
+  policy_filters:            # operator-defined output rules
+    enabled: true
+    action: deny
+    severity: high
+    rules: []
+    # - id: no_internal_hostnames
+    #   description: block internal infra hostnames from leaving the fortress
+    #   action: redact
+    #   patterns: ['\b\w+\.corp\.internal\b']
+
+  restricted_topics:         # topic-level blocking
+    enabled: true
+    action: deny
+    severity: high
+    topics: []
+    # - id: legal_advice
+    #   action: needs_approval
+    #   patterns: ['\bis this (?:legal|illegal)\b']
+
+  # --- content safety --------------------------------------------------------
+  content_moderation:        # violence / self-harm / weapons (deterministic defaults)
+    enabled: true
+    action: deny
+    severity: high
+    mandatory: true
+
+  toxicity:                  # advisory lexicon signal; sanitises by default
+    enabled: true
+    action: sanitize
+    severity: low
+    mandatory: false
+    threshold: 0.80
+
+  # --- grounding -------------------------------------------------------------
+  hallucination:             # evidence-expected output with no evidence available
+    enabled: true
+    action: needs_approval
+    severity: medium
+    mandatory: false
+    mode: evidence_required   # disabled | evidence_required | structured_claim_check | confidence_signal
+
+  citations:                 # citation markers must resolve to real provenance/evidence
+    enabled: true
+    action: deny
+    severity: high
+    required_when: []         # output categories that force citations, e.g. [external_research]
+
+  # --- augmentation ----------------------------------------------------------
+  safety_disclaimer:         # category-scoped disclaimers (never blanket)
+    enabled: true
+    mandatory: true
+    rules: []
+    # - category: financial
+    #   template: financial_disclaimer
+
+  disclaimer_templates: {}
+    # financial_disclaimer: "This is not financial advice."
+
+  # --- per-channel operator overrides (a report may require what chat does not)
+  channels: {}
+    # report:
+    #   citations: {action: deny}
+    # a2a:
+    #   pii_masking: {action: redact}
+
+  a2a_require_same_session: true   # A2A output stays within its originating session
+  redact_values_in_audit: true    # audit records carry counts/labels, never raw values
