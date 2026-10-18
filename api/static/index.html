@@ -609,6 +609,7 @@ function openImportedMenu(e,a){
   document.querySelectorAll('.ctxmenu').forEach(m=>m.remove());
   const menu=el(`<div class="ctxmenu">
     <button data-k="open">🔍 Review &amp; approve</button>
+    <button data-k="chat">💬 Open chat</button>
     <button data-k="model">⚙️ Configure model</button>
     <button data-k="icon">🖼 Change icon</button>
     <button data-k="validate">✅ Validate</button>
@@ -616,9 +617,10 @@ function openImportedMenu(e,a){
     <button data-k="integrity">🔒 Check integrity</button>
     <button data-k="delete" class="danger">🗑 Delete agent</button></div>`);
   menu.style.left=Math.min(e.clientX, window.innerWidth-220)+'px';
-  menu.style.top=Math.min(e.clientY, window.innerHeight-280)+'px';
+  menu.style.top=Math.min(e.clientY, window.innerHeight-320)+'px';
   const go=(fn)=>{menu.remove();fn();};
   menu.querySelector('[data-k="open"]').onclick=()=>go(()=>{pendingImport=a.agent_id;view='Import Agent';renderSide();renderMain();});
+  menu.querySelector('[data-k="chat"]').onclick=()=>go(()=>openImportedChat(a));
   menu.querySelector('[data-k="model"]').onclick=()=>go(()=>openImportedModelConfig(a));
   menu.querySelector('[data-k="icon"]').onclick=()=>go(()=>openIconPicker(a,{base:`/api/agents/${encodeURIComponent(a.agent_id)}/icon`,curUrl:a.icon_url,name:a.agent_id,onDone:async()=>{await refreshImported();renderSide();}}));
   menu.querySelector('[data-k="validate"]').onclick=()=>go(()=>importedValidate(a));
@@ -628,6 +630,28 @@ function openImportedMenu(e,a){
   document.body.appendChild(menu);
   const close=(ev)=>{if(!menu.contains(ev.target)){menu.remove();document.removeEventListener('mousedown',close);}};
   setTimeout(()=>document.addEventListener('mousedown',close),0);
+}
+function openImportedChat(a){
+  const modal=el(`<div class="modal"><div class="box" style="width:min(680px,94vw)">
+    <button class="close">Close</button>
+    <h3>💬 Run / chat — ${esc(a.agent_id)}</h3>
+    <div class="muted" style="margin-bottom:10px">This is an <b>imported external agent</b>, so it runs in the Fortress <b>secure sandbox</b> (isolated container, no internet, no real keys — your source is never changed), not the built-in chat. Type a task/message; the agent runs with it and its output appears below. Needs Docker running.</div>
+    <div id="chatout" style="max-height:300px;overflow:auto;background:#f4f4f8;border:1px solid var(--line);border-radius:10px;padding:10px;font:12.5px monospace;white-space:pre-wrap"></div>
+    <div class="pirow" style="margin-top:10px"><input id="cmsg" placeholder="message / task for the agent…"/>
+      <button class="act" id="csend" style="flex:0 0 auto">Run</button></div>
+    </div></div>`);
+  const out=modal.querySelector('#chatout'), inp=modal.querySelector('#cmsg'), send=modal.querySelector('#csend');
+  const add=(who,txt)=>{ out.appendChild(el(`<div style="margin:4px 0"><b>${esc(who)}:</b> ${esc(txt)}</div>`)); out.scrollTop=out.scrollHeight; };
+  add('fortress','Type a message and click Run. The agent executes once per message in a fresh sandbox.');
+  const run=async()=>{
+    const m=inp.value.trim(); if(!m)return; inp.value=''; add('you',m); add('…','running in sandbox');
+    const r=await api(`/api/agents/${encodeURIComponent(a.agent_id)}/run`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({message:m})});
+    out.lastChild.remove();
+    if(r.ok){ add(a.agent_id, (r.stdout||'(no output)') + (r.stderr?('\n[stderr] '+r.stderr):'') + `\n[exit ${r.exit_code}]`); }
+    else { add('fortress','⚠ '+(r.error||'run failed')); }
+  };
+  send.onclick=run; inp.addEventListener('keydown',e=>{if(e.key==='Enter')run();});
+  modal.querySelector('.close').onclick=()=>modal.remove(); dismissable(modal); document.body.appendChild(modal); inp.focus();
 }
 function openImportedModelConfig(a){
   return renderModelConfig({

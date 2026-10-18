@@ -775,3 +775,19 @@ def test_api_imported_agent_set_icon():
     row = next(a for a in client.get("/api/agents").json() if a["agent_id"] == aid)
     assert row["icon"] == pick and row["icon_url"].endswith(pick)
     assert client.post(f"/api/agents/{aid}/icon", json={"icon": "bogus.png"}).status_code == 400
+
+
+def test_api_run_imported_agent_requires_docker():
+    from fastapi.testclient import TestClient
+
+    from api.main import app
+
+    client = TestClient(app)
+    aid = client.post(
+        "/api/agents/import",
+        files={"file": ("a.zip", _zip_from({"app.py": "print('hi')\n"}), "application/zip")},
+        data={"agent_id": "runme"},
+    ).json()["agent_id"]
+    r = client.post(f"/api/agents/{aid}/run", json={"message": "hello"}).json()
+    # No Docker in tests → a clear, friendly message (never a crash)
+    assert r["ok"] is False and "Docker" in r["error"]

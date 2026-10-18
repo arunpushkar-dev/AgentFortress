@@ -225,6 +225,78 @@ def _downgrade(cur, to):
     return to if order[to] > order[cur] else cur
 
 
+def run_agent(tenant_id: str, agent_id: str, message: str = "", *, timeout: int = 60) -> dict:
+    """Run an imported agent once in the secure sandbox with ``message`` as input.
+
+    This is how you "talk to" an imported agent: it is an external program, so the
+    Fortress runs its original entrypoint in a disposable, locked-down container
+    (source read-only, no internet, no real keys, limits) with the message in the
+    ``FORTRESS_INPUT`` env var and on stdin, and returns what the agent prints.
+    Docker-gated; returns a clear message when Docker isn't running.
+    """
+    ok, detail = docker_available()
+    if not ok:
+        return {"ok": False, "error": f"Live run needs Docker — {detail}. Start Docker Desktop."}
+    from harness.onboarding.registry import AgentRegistry
+
+    rec = AgentRegistry().load(tenant_id, agent_id)
+    if rec is None:
+        return {"ok": False, "error": "agent not found"}
+    a = rec["analysis"]
+    runtime = a["runtime"]["primary_language"] or ""
+    entry = a["runtime"]["entrypoint"] or ""
+    image = DEFAULT_IMAGE_MAP.get(runtime, "python:3.12-slim")
+    original = paths.original_dir(tenant_id, agent_id)
+    workspace = paths.workspace_dir(tenant_id, agent_id)
+    workspace.mkdir(parents=True, exist_ok=True)
+    env = {
+        ref["variable_name"]: "sandbox-dummy"
+        for ref in a.get("secrets", [])
+        if not ref.get("hardcoded_finding")
+    }
+    env["FORTRESS_INPUT"] = message
+    # feed the message on stdin too, then run the original entrypoint (best-effort)
+    cmd = 'printf %s "$FORTRESS_INPUT" | ' + _command(runtime, entry, timeout)
+    try:
+        import docker
+
+        client = docker.from_env()
+        container = client.containers.run(
+            image,
+            command=["/bin/sh", "-lc", cmd],
+            working_dir="/work",
+            environment=env,
+            volumes={
+                str(original.resolve()): {"bind": "/agent", "mode": "ro"},
+                str(workspace.resolve()): {"bind": "/work", "mode": "rw"},
+            },
+            tmpfs={"/tmp": ""},
+            network_disabled=True,  # no internet for a chat/run
+            cap_drop=["ALL"],
+            security_opt=["no-new-privileges"],
+            pids_limit=128,
+            mem_limit="512m",
+            nano_cpus=int(1e9),
+            labels={"agentfortress.onboarding": "1"},
+            detach=True,
+            remove=False,
+        )
+        try:
+            result = container.wait(timeout=timeout + 15)
+            out = container.logs(stdout=True, stderr=False).decode("utf-8", "replace")
+            err = container.logs(stdout=False, stderr=True).decode("utf-8", "replace")
+        finally:
+            container.remove(force=True)
+        return {
+            "ok": True,
+            "exit_code": int(result.get("StatusCode", 1)),
+            "stdout": out[-4000:],
+            "stderr": err[-2000:],
+        }
+    except Exception as exc:  # noqa: BLE001
+        return {"ok": False, "error": f"sandbox error: {str(exc)[:160]}"}
+
+
 def make_validator(dynamic: bool, network: str = "observe"):
     """Pick the validator for a validation run (operator's per-run choice)."""
     if dynamic:

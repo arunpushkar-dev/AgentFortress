@@ -1554,6 +1554,22 @@ def _imported_model_view(rec: dict, s) -> dict:
     return out
 
 
+class AgentRunRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    message: str = ""
+
+
+@app.post("/api/agents/{agent_id}/run")
+def run_imported_agent(agent_id: str, req: AgentRunRequest, tenant_id: str | None = None) -> dict:
+    """Run an imported agent once in the secure sandbox with a message (Docker-gated)."""
+    tenant = _tenant(tenant_id)
+    _require_agent(tenant, agent_id)
+    from harness.onboarding.sandbox_validator import run_agent
+
+    return run_agent(tenant, agent_id, req.message)
+
+
 @app.post("/api/agents/{agent_id}/icon")
 def set_agent_icon(agent_id: str, req: IconRequest, tenant_id: str | None = None) -> dict:
     """Set the sidebar icon for an imported agent (persisted in its record)."""
