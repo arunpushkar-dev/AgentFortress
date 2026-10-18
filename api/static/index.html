@@ -86,6 +86,16 @@
   .tool .chip.deny{border-color:#f2c0c8;background:#fdecef}
   .tool .chip .allow{color:var(--good)} .tool .chip .denyv{color:var(--bad)}
   .metaline{color:var(--muted);font-size:11.5px;text-align:center;margin-top:8px}
+  /* ----- multi-agent conversation (Manager <-> specialists) ----- */
+  .nmhdr{display:flex;align-items:center;gap:7px;font-size:11.5px;font-weight:700;color:#5a6274;margin:2px 2px 3px}
+  .nmhdr img,.nmhdr .em{width:18px;height:18px;border-radius:50%;object-fit:cover;flex:0 0 18px;display:inline-flex;align-items:center;justify-content:center;font-size:12px;background:var(--brandGradSoft)}
+  .msg.agent{justify-content:flex-start;flex-direction:column;align-items:flex-start}
+  .msg.agent .bubble{background:#fff;border:1px solid var(--line);color:var(--text);border-bottom-left-radius:6px}
+  .deleg{margin:10px 0 4px}
+  .deleg .route{display:flex;align-items:center;gap:7px;font-size:11.5px;color:var(--muted);margin:0 2px 4px}
+  .deleg .route b{color:#4a5169} .deleg .route .em{font-size:13px}
+  .deleg .ask{max-width:78%;background:var(--brandGradSoft);border:1px solid #dfe6f5;border-radius:14px;border-top-left-radius:6px;padding:9px 13px;font-size:13px;color:#3d4559;white-space:pre-wrap;word-break:break-word}
+  .think{color:var(--muted);font-size:12px;font-style:italic;margin:3px 4px;opacity:.85}
 
   .composer{border-top:1px solid var(--line);padding:12px 20px;display:flex;gap:10px;align-items:center}
   .composer .plus{width:34px;height:34px;border-radius:50%;border:1px solid var(--line);background:#fff;cursor:pointer;font-size:18px;color:#666}
@@ -336,12 +346,43 @@ function introText(a){
   }
   return `${a.icon||''} I'm the ${a.role}.\n${(a.intent||'').trim()}\n\nGuardrail profile: ${a.guardrail_profile}. Tools: ${(a.tools||[]).join(', ')||'none'}.`;
 }
+// Resolve a role/agent-id to its display identity (icon + name), FTE or imported.
+function roleMeta(role){
+  const f=(AGENTS||[]).find(x=>x.role===role);
+  if(f) return {url:f.icon_url, em:f.icon||'🤖', role:f.role};
+  const im=(IMPORTED||[]).find(x=>x.agent_id===role);
+  if(im) return {url:im.icon_url, em:'📦', role:im.agent_id};
+  return {url:null, em:'🤖', role:role};
+}
+function avSnip(m){ return m.url?`<img src="${esc(m.url)}" alt=""/>`:`<span class="em">${esc(m.em)}</span>`; }
+// Strip the ReAct wire protocol (ACTION {json} / FINAL:) so only prose shows in chat.
+function stripProtocol(s){
+  if(!s) return '';
+  let t=String(s); const i=t.search(/\bACTION:\s*\{/);
+  if(i>=0) t=t.slice(0,i);
+  return t.replace(/^\s*FINAL:\s*/i,'').trim();
+}
 function renderMsg(m){
   if(m.who==='tool'){
     return el(`<div class="tool"><div class="chip ${m.allowed?'':'deny'}">
       <span class="k">🔧 ${esc(m.tool)}</span> <span class="${m.allowed?'allow':'denyv'}">${m.allowed?'allowed':'DENIED'}</span><br/>${esc(m.text)}</div></div>`);
   }
   if(m.who==='meta') return el(`<div class="metaline">${esc(m.text)}</div>`);
+  if(m.who==='think') return el(`<div class="think">💭 ${esc(m.text)}</div>`);
+  if(m.who==='deleg'){
+    const to=roleMeta(m.role), mg=roleMeta('Manager');
+    return el(`<div class="deleg"><div class="route">${avSnip(mg)} <b>Manager</b> <span>→</span> ${avSnip(to)} <b>${esc(to.role)}</b></div>
+      <div class="ask">${esc(m.text)||'(no task text)'}</div></div>`);
+  }
+  if(m.who==='agent'){
+    const me=roleMeta(m.role);
+    const flag=m.denied?' · <span style="color:var(--bad);font-weight:700">could not complete</span>':'';
+    return el(`<div class="msg agent"><div class="nmhdr">${avSnip(me)} ${esc(me.role)}${flag}</div><div class="bubble">${esc(m.text)}</div></div>`);
+  }
+  if((m.who==='in'||m.who==='agent')&&m.name){
+    const me=roleMeta(m.name);
+    return el(`<div class="msg agent"><div class="nmhdr">${avSnip(me)} ${esc(me.role)}</div><div class="bubble">${esc(m.text)}</div></div>`);
+  }
   return el(`<div class="msg ${m.who}"><div class="bubble">${esc(m.text)}</div></div>`);
 }
 function push(a,msg){ threads[a.folder].push(msg);
@@ -359,20 +400,53 @@ async function sendTask(a){
     return;
   }
   input.value=''; push(a,{who:'out',text:task});
-  push(a,{who:'meta',text:`${a.role} is thinking…`});
+  const waitMsg={who:'meta',text:`${a.role} is working…`}; push(a,waitMsg);
+  const dropWait=()=>{ threads[a.folder]=threads[a.folder].filter(m=>m!==waitMsg); };
+  // Stream the live think -> delegate -> reply -> final conversation over SSE, so the
+  // Manager's exchange with each specialist is shown as it happens, not just the result.
+  let sawFinal=false, sawAny=false;
+  const handle=(chunk)=>{
+    let ev='message'; const data=[];
+    for(const ln of chunk.split('\n')){
+      if(ln.startsWith('event:')) ev=ln.slice(6).trim();
+      else if(ln.startsWith('data:')) data.push(ln.slice(5));
+    }
+    if(ev==='done'||!data.length) return;
+    let d; try{ d=JSON.parse(data.join('\n')); }catch(_){ return; }
+    sawAny=true;
+    if(d.type==='assistant'){
+      const t=stripProtocol(d.content); if(t) push(a,{who:'think',text:t});
+    } else if(d.type==='tool'){
+      if(d.tool==='delegate'){
+        const role=(d.args&&d.args.role)||'specialist';
+        push(a,{who:'deleg',role,text:(d.args&&d.args.task)||''});
+        push(a,{who:'agent',role,text:(d.observation||'(no reply)'),denied:!d.allowed});
+      } else {
+        push(a,{who:'tool',tool:d.tool,allowed:d.allowed,text:(d.observation||'').slice(0,300)});
+      }
+    } else if(d.type==='final'){
+      sawFinal=true;
+      push(a,{who:'in',name:a.role,text:d.content||'(no response)'});
+      if(d.stopped_reason && d.stopped_reason!=='final')
+        push(a,{who:'meta',text:`stopped: ${esc(d.stopped_reason)}`});
+    }
+  };
   try{
-    const r=await api('/api/session/run',{method:'POST',headers:{'Content-Type':'application/json'},
+    const resp=await fetch('/api/session/stream',{method:'POST',headers:{'Content-Type':'application/json'},
       body:JSON.stringify({fte:a.role,task})});
-    threads[a.folder]=threads[a.folder].filter(m=>m.text!==`${a.role} is thinking…`);
-    renderMain();
-    (r.tool_calls||[]).forEach(c=>push(a,{who:'tool',tool:c.tool,allowed:c.allowed,text:(c.observation||'').slice(0,300)}));
-    push(a,{who:'in',text:r.final||'(no response)'});
-    if(r.metrics&&r.metrics.model_calls!=null)
-      push(a,{who:'meta',text:`${r.steps} steps · ${r.metrics.model_calls} model calls · ${r.metrics.tool_calls} tool calls`});
+    if(!resp.ok||!resp.body) throw new Error('stream unavailable');
+    dropWait(); renderMain();
+    const reader=resp.body.getReader(), dec=new TextDecoder(); let buf='';
+    while(true){
+      const {value,done}=await reader.read(); if(done) break;
+      buf+=dec.decode(value,{stream:true});
+      let i; while((i=buf.indexOf('\n\n'))>=0){ handle(buf.slice(0,i)); buf=buf.slice(i+2); }
+    }
+    if(buf.trim()) handle(buf);
+    if(!sawFinal) push(a,{who:'in',name:a.role,text:sawAny?'(the run ended without a final answer)':'(no response)'});
   }catch(e){
-    threads[a.folder]=threads[a.folder].filter(m=>m.text!==`${a.role} is thinking…`);
-    renderMain();
-    push(a,{who:'in',text:`⚠️ Could not reach a live model for ${a.role}.\nRight-click ${a.role} → ⚙️ Configure model to pick a provider (OpenAI/Kimi key, local Ollama, or any custom endpoint) and Test the connection — then try again. Offline alternative: run "agentfortress demo example.com" in a terminal.`});
+    dropWait(); renderMain();
+    push(a,{who:'in',name:a.role,text:`⚠️ Could not reach a live model for ${a.role}.\nRight-click ${a.role} → ⚙️ Configure model to pick a provider (OpenAI/Kimi key, local Ollama, or any custom endpoint) and Test the connection — then try again. Offline alternative: run "agentfortress demo example.com" in a terminal.`});
   }
 }
 

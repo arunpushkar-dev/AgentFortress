@@ -91,3 +91,30 @@ def test_broker_enforces_depth_cap():
     broker = _broker({"Recon": ["Scanner"]}, cards, lambda role, depth: _FakeAgent("x"))
     res = broker.delegate("Recon", "Scanner", "t", depth=3)
     assert not res.ok and "depth" in res.reason.lower()
+
+
+def test_delegate_tool_coerces_structured_task():
+    """A model may pass the task as a structured object (Goal/Background/...); the
+    delegate tool must flatten it to a signable string, not crash the delegation."""
+    import pathlib
+
+    import harness.tools.a2a_tools  # noqa: F401 — registers the `delegate` tool
+    from harness.a2a.broker import DelegationResult
+    from harness.tools import GLOBAL_REGISTRY
+    from harness.tools.base import ToolContext
+
+    seen = {}
+
+    class FakeBroker:
+        def delegate(self, caller, role, task, depth):
+            seen["task"] = task
+            return DelegationResult(True, result="done")
+
+    ctx = ToolContext(workspace=pathlib.Path("."))
+    ctx.extras.update(broker=FakeBroker(), role="Manager", delegation_depth=0)
+    res = GLOBAL_REGISTRY.execute(
+        "delegate", {"role": "Recon", "task": {"Goal": "hi", "Limits": "short"}}, ctx
+    )
+    assert res.ok
+    assert isinstance(seen["task"], str)
+    assert "Goal: hi" in seen["task"] and "Limits: short" in seen["task"]

@@ -19,6 +19,16 @@ def delegate(ctx: ToolContext, role: str, task: str) -> ToolResult:
         return ToolResult.failure("no A2A broker is attached to this session")
     caller = ctx.extras.get("role", "")
     depth = int(ctx.extras.get("delegation_depth", 0))
+    # Models often structure the task as an object (Goal/Background/Inputs/...);
+    # the A2A message is a signed string, so flatten any non-string into readable
+    # text rather than failing the delegation.
+    if not isinstance(task, str):
+        if isinstance(task, dict):
+            task = "\n".join(f"{k}: {v}" for k, v in task.items() if str(v).strip())
+        elif isinstance(task, (list, tuple)):
+            task = "\n".join(str(x) for x in task)
+        else:
+            task = str(task)
     result = broker.delegate(caller, role, task, depth)
     if not result.ok:
         return ToolResult.failure(f"delegation refused: {result.reason}")

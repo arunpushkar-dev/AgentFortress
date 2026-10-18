@@ -241,6 +241,7 @@ class ReActAgent:
                 "type": "tool",
                 "step": step,
                 "tool": name,
+                "args": args,  # lets a live transcript show e.g. who was delegated what
                 "allowed": allowed,
                 "observation": obs,
                 "record": record,
