@@ -225,76 +225,235 @@ def _downgrade(cur, to):
     return to if order[to] > order[cur] else cur
 
 
-def run_agent(tenant_id: str, agent_id: str, message: str = "", *, timeout: int = 60) -> dict:
-    """Run an imported agent once in the secure sandbox with ``message`` as input.
+def _resolve_model(rec: dict):
+    """Resolve an imported agent's configured model -> (base_url, model, api_key).
 
-    This is how you "talk to" an imported agent: it is an external program, so the
-    Fortress runs its original entrypoint in a disposable, locked-down container
-    (source read-only, no internet, no real keys, limits) with the message in the
-    ``FORTRESS_INPUT`` env var and on stdin, and returns what the agent prints.
-    Docker-gated; returns a clear message when Docker isn't running.
+    Returns None when the agent has no usable model configured, so the caller can
+    ask the operator to configure one. The key is read from the host env at run
+    time and injected into the container; it is never persisted or baked in.
+    """
+    mc = rec.get("model_config")
+    if not mc or not mc.get("model"):
+        return None
+    from harness.config import load_settings
+
+    s = load_settings()
+    name = mc.get("backend", "custom")
+    if name == "custom":
+        base, key_env = mc.get("base_url"), mc.get("api_key_env")
+    else:
+        be = s.harness.backends.get(name)
+        if be is None:
+            return None
+        base, key_env = be.base_url, be.api_key_env
+    if not base:
+        # The OpenAI backend relies on the SDK's default endpoint; make it explicit
+        # for the in-container driver. Other backends must declare a base_url.
+        if name == "openai":
+            base = "https://api.openai.com/v1"
+        else:
+            return None
+    import os
+
+    key = os.environ.get(key_env) if key_env else None
+    if key_env and not key:
+        return None  # a key is required but not present in the environment
+    return base, mc["model"], key or ""
+
+
+def _docker_client(timeout: int = 180):
+    """Docker SDK client with a generous API timeout (prompt runs can be slow)."""
+    import docker
+
+    return docker.from_env(timeout=timeout)
+
+
+def _host_ca_bundle(runtime_dir):
+    """Build a PEM of the host's TRUSTED root CAs for the agent's container to
+    verify TLS against — exactly what the host already trusts, including a
+    corporate/proxy root on TLS-inspecting networks. This is secure: the container
+    does real certificate verification; nothing is bypassed. Returns a path or None.
+
+    An operator may override with ``AGENTFORTRESS_AGENT_CA_BUNDLE`` (a PEM path).
+    """
+    import os
+    import ssl
+
+    explicit = os.environ.get("AGENTFORTRESS_AGENT_CA_BUNDLE")
+    if explicit and os.path.isfile(explicit):
+        return explicit
+    parts: list[str] = []
+    try:
+        import certifi
+
+        parts.append(open(certifi.where(), encoding="utf-8").read())
+    except Exception:  # noqa: BLE001
+        pass
+    # On Windows the corporate/proxy root the host trusts lives in the system store.
+    if hasattr(ssl, "enum_certificates"):
+        import base64
+
+        for store in ("ROOT", "CA"):
+            try:
+                for cert, enc, _trust in ssl.enum_certificates(store):
+                    if enc == "x509_asn":
+                        b64 = base64.encodebytes(cert).decode("ascii")
+                        parts.append(
+                            "-----BEGIN CERTIFICATE-----\n" + b64 + "-----END CERTIFICATE-----\n"
+                        )
+            except Exception:  # noqa: BLE001
+                pass
+    if not parts:
+        return None
+    try:
+        runtime_dir.mkdir(parents=True, exist_ok=True)
+        pem = runtime_dir / "ca-bundle.pem"
+        pem.write_text("\n".join(parts), encoding="utf-8")
+        return str(pem.resolve())
+    except OSError:
+        return None
+
+
+def _ensure_image(tenant_id: str, agent_id: str, rec: dict) -> str:
+    """Build (or reuse) THIS agent's own image from its generated Dockerfile.
+
+    The image is tagged with a hash of its build context, so regenerating the
+    Dockerfile/driver (e.g. after an upgrade) produces a new tag and triggers a
+    rebuild instead of silently reusing a stale image.
+    """
+    import hashlib
+
+    import docker
+
+    from harness.onboarding import docker_gen
+
+    # Always regenerate so the build context reflects the current Dockerfile/driver.
+    ctx = docker_gen.write_docker_config(tenant_id, agent_id, rec.get("analysis", {}))
+    h = hashlib.sha256()
+    for name in ("Dockerfile", "driver.py", "requirements.txt", "package.json"):
+        f = ctx / name
+        if f.is_file():
+            h.update(name.encode())
+            h.update(f.read_bytes())
+    base = docker_gen.image_tag(tenant_id, agent_id).rsplit(":", 1)[0]
+    tag = f"{base}:{h.hexdigest()[:12]}"
+    client = _docker_client()
+    try:
+        client.images.get(tag)  # already built for this exact config — reuse
+    except docker.errors.ImageNotFound:
+        client.images.build(path=str(ctx.resolve()), tag=tag, rm=True, forcerm=True)
+    return tag
+
+
+def run_agent(tenant_id: str, agent_id: str, message: str = "", *, timeout: int = 60) -> dict:
+    """Run an imported agent once **in its own Docker container**.
+
+    Every imported agent runs in the image the Fortress generated for it at import
+    (built here and cached, one image per agent). A *prompt-based* agent (Claude
+    Code / Codex) is driven by its configured model inside that container; an
+    *executable* agent runs its own entrypoint with its source mounted read-only.
+    Returns what the agent produced, or a clear message (Docker down, or no model
+    configured).
     """
     ok, detail = docker_available()
     if not ok:
         return {"ok": False, "error": f"Live run needs Docker — {detail}. Start Docker Desktop."}
+    from harness.onboarding import docker_gen
     from harness.onboarding.registry import AgentRegistry
 
     rec = AgentRegistry().load(tenant_id, agent_id)
     if rec is None:
         return {"ok": False, "error": "agent not found"}
-    a = rec["analysis"]
-    runtime = a["runtime"]["primary_language"] or ""
-    entry = a["runtime"]["entrypoint"] or ""
-    image = DEFAULT_IMAGE_MAP.get(runtime, "python:3.12-slim")
+    a = rec.get("analysis", {})
     original = paths.original_dir(tenant_id, agent_id)
     workspace = paths.workspace_dir(tenant_id, agent_id)
     workspace.mkdir(parents=True, exist_ok=True)
-    env = {
-        ref["variable_name"]: "sandbox-dummy"
-        for ref in a.get("secrets", [])
-        if not ref.get("hardcoded_finding")
-    }
-    env["FORTRESS_INPUT"] = message
-    # feed the message on stdin too, then run the original entrypoint (best-effort)
-    cmd = 'printf %s "$FORTRESS_INPUT" | ' + _command(runtime, entry, timeout)
     try:
-        import docker
+        import docker  # noqa: F401 — imported so docker.errors is available below
 
-        client = docker.from_env()
-        container = client.containers.run(
-            image,
-            command=["/bin/sh", "-lc", cmd],
-            working_dir="/work",
-            environment=env,
-            volumes={
-                str(original.resolve()): {"bind": "/agent", "mode": "ro"},
-                str(workspace.resolve()): {"bind": "/work", "mode": "rw"},
-            },
-            tmpfs={"/tmp": ""},
-            network_disabled=True,  # no internet for a chat/run
-            cap_drop=["ALL"],
-            security_opt=["no-new-privileges"],
-            pids_limit=128,
-            mem_limit="512m",
-            nano_cpus=int(1e9),
-            labels={"agentfortress.onboarding": "1"},
-            detach=True,
-            remove=False,
-        )
+        tag = _ensure_image(tenant_id, agent_id, rec)
+        client = _docker_client(timeout=timeout + 90)
+        if docker_gen.is_prompt_based(a):
+            cfg = _resolve_model(rec)
+            if cfg is None:
+                return {
+                    "ok": False,
+                    "error": "This agent has no model configured — configure its model to run it.",
+                }
+            base, model, key = cfg
+            env = {
+                "AF_BASE_URL": base,
+                "AF_MODEL": model,
+                "AF_API_KEY": key,
+                "FORTRESS_INPUT": message,
+            }
+            vols = {str(original.resolve()): {"bind": "/agent", "mode": "ro"}}
+            # Mount the host's trusted CA bundle so TLS is verified against exactly
+            # what the host trusts (incl. a corporate proxy CA) — never disabled.
+            ca = _host_ca_bundle(paths.agent_runtime_dir(tenant_id, agent_id))
+            if ca:
+                vols[ca] = {"bind": "/tmp/af-ca.pem", "mode": "ro"}
+                env["AF_CA_BUNDLE"] = "/tmp/af-ca.pem"
+            container = client.containers.run(
+                tag,
+                environment=env,
+                volumes=vols,
+                network_disabled=False,  # a prompt agent must reach its model endpoint
+                cap_drop=["ALL"],
+                security_opt=["no-new-privileges"],
+                pids_limit=256,
+                mem_limit="512m",
+                nano_cpus=int(1e9),
+                labels={"agentfortress.onboarding": "1"},
+                detach=True,
+                remove=False,
+            )
+        else:
+            runtime = a.get("runtime", {}).get("primary_language", "") or ""
+            entry = a.get("runtime", {}).get("entrypoint", "") or ""
+            env = {
+                ref["variable_name"]: "sandbox-dummy"
+                for ref in a.get("secrets", [])
+                if not ref.get("hardcoded_finding")
+            }
+            env["FORTRESS_INPUT"] = message
+            cmd = 'printf %s "$FORTRESS_INPUT" | ' + _command(runtime, entry, timeout)
+            container = client.containers.run(
+                tag,
+                command=["/bin/sh", "-lc", cmd],
+                working_dir="/work",
+                environment=env,
+                volumes={
+                    str(original.resolve()): {"bind": "/agent", "mode": "ro"},
+                    str(workspace.resolve()): {"bind": "/work", "mode": "rw"},
+                },
+                tmpfs={"/tmp": ""},
+                network_disabled=True,  # no internet for an executable agent run
+                cap_drop=["ALL"],
+                security_opt=["no-new-privileges"],
+                pids_limit=128,
+                mem_limit="512m",
+                nano_cpus=int(1e9),
+                labels={"agentfortress.onboarding": "1"},
+                detach=True,
+                remove=False,
+            )
         try:
-            result = container.wait(timeout=timeout + 15)
+            result = container.wait(timeout=timeout + 30)
             out = container.logs(stdout=True, stderr=False).decode("utf-8", "replace")
             err = container.logs(stdout=False, stderr=True).decode("utf-8", "replace")
         finally:
             container.remove(force=True)
+        if out.lstrip().startswith("AGENT_ERROR:"):
+            return {"ok": False, "error": out.split("AGENT_ERROR:", 1)[1].strip()[:300]}
         return {
             "ok": True,
             "exit_code": int(result.get("StatusCode", 1)),
-            "stdout": out[-4000:],
+            "stdout": out[-6000:],
             "stderr": err[-2000:],
         }
     except Exception as exc:  # noqa: BLE001
-        return {"ok": False, "error": f"sandbox error: {str(exc)[:160]}"}
+        return {"ok": False, "error": f"sandbox error: {str(exc)[:200]}"}
 
 
 def make_validator(dynamic: bool, network: str = "observe"):

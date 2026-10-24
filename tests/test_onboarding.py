@@ -666,10 +666,15 @@ def test_compare_dynamic_flags_undeclared_host_and_writes():
     assert cmp["behaviour_mismatch"] is True  # undeclared host + unexpected file write
 
 
-def test_dynamic_validation_degrades_without_docker():
+def test_dynamic_validation_degrades_without_docker(monkeypatch):
     from types import SimpleNamespace as NS
 
+    from harness.onboarding import sandbox_validator
     from harness.onboarding.sandbox_validator import make_validator
+
+    # Hermetic: force Docker-unavailable so the graceful-degrade path is tested
+    # regardless of whether a Docker daemon is running on this machine.
+    monkeypatch.setattr(sandbox_validator, "docker_available", lambda: (False, "not installed"))
 
     txn = NS(
         tenant_id="default",
@@ -777,10 +782,16 @@ def test_api_imported_agent_set_icon():
     assert client.post(f"/api/agents/{aid}/icon", json={"icon": "bogus.png"}).status_code == 400
 
 
-def test_api_run_imported_agent_requires_docker():
+def test_api_run_imported_agent_requires_docker(monkeypatch):
     from fastapi.testclient import TestClient
 
     from api.main import app
+
+    # Hermetic: force the Docker-unavailable path so the test is deterministic
+    # regardless of whether a Docker daemon happens to be running on this machine.
+    from harness.onboarding import sandbox_validator
+
+    monkeypatch.setattr(sandbox_validator, "docker_available", lambda: (False, "not installed"))
 
     client = TestClient(app)
     aid = client.post(
@@ -789,5 +800,33 @@ def test_api_run_imported_agent_requires_docker():
         data={"agent_id": "runme"},
     ).json()["agent_id"]
     r = client.post(f"/api/agents/{aid}/run", json={"message": "hello"}).json()
-    # No Docker in tests → a clear, friendly message (never a crash)
+    # No Docker → a clear, friendly message (never a crash)
     assert r["ok"] is False and "Docker" in r["error"]
+
+
+def test_docker_gen_distinguishes_prompt_vs_executable():
+    from harness.onboarding import docker_gen
+
+    cc = {"framework": {"framework": "claude_code"}, "runtime": {"primary_language": "claude-code"}}
+    assert docker_gen.is_prompt_based(cc)
+    df = docker_gen.generate_dockerfile(cc)
+    assert "FROM python:3.12-slim" in df and "driver.py" in df
+
+    py = {"framework": {"framework": "custom"}, "runtime": {"primary_language": "python"}}
+    assert not docker_gen.is_prompt_based(py)
+    assert "pip install" in docker_gen.generate_dockerfile(py)
+
+    # one stable, slugified image per agent
+    assert docker_gen.image_tag("default", "researcher_1") == (
+        "agentfortress/agent-default-researcher-1:latest"
+    )
+
+
+def test_docker_gen_writes_per_agent_config(tmp_path, monkeypatch):
+    monkeypatch.setenv("AGENTFORTRESS_AGENT_RUNTIME_DIR", str(tmp_path))
+    from harness.onboarding import docker_gen
+
+    cc = {"framework": {"framework": "claude_code"}, "runtime": {"primary_language": "claude-code"}}
+    d = docker_gen.write_docker_config("default", "a1", cc)
+    assert (d / "Dockerfile").is_file() and (d / "driver.py").is_file()
+    assert "AF_BASE_URL" in (d / "driver.py").read_text(encoding="utf-8")

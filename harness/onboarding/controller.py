@@ -156,6 +156,22 @@ class ImportController:
         )
         audit.emit("analysis_completed", tenant_id=tenant_id, agent_id=agent_id)
 
+        # Generate this agent's OWN Docker configuration at import time (into the
+        # runtime dir, never the sealed source), so it runs in its own container.
+        try:
+            from harness.onboarding.docker_gen import write_docker_config
+
+            write_docker_config(
+                tenant_id,
+                agent_id,
+                {
+                    "framework": {"framework": analysis.framework.framework},
+                    "runtime": {"primary_language": analysis.runtime.primary_language},
+                },
+            )
+        except Exception:  # noqa: BLE001 — docker config is best-effort, never blocks import
+            pass
+
         self._set_status(txn, ImportStatus.ANALYSIS_COMPLETE)
         self._set_status(txn, ImportStatus.REVIEW_REQUIRED)
         self.registry.save(txn)
