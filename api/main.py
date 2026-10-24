@@ -1369,6 +1369,20 @@ class _ImportedAgentPeer:
         return SimpleNamespace(final=final)
 
 
+def _imported_purpose(a: dict) -> str:
+    """The imported agent's OWN purpose/description, so the Manager can tell what
+    it is for and pick the right one — not just 'an imported agent'."""
+    for sub in a.get("subagents", []):
+        if (sub.get("purpose") or "").strip():
+            return sub["purpose"].strip()
+    for sk in a.get("skills", []):
+        if (sk.get("description") or "").strip():
+            return sk["description"].strip()
+    fw = a.get("framework", {}).get("framework")
+    rt = a.get("runtime", {}).get("primary_language")
+    return f"imported {fw or rt or 'external'} agent"
+
+
 def _delegatable_imported(tenant_id: str) -> list[dict]:
     """Approved imported agents the Manager may activate (APPROVED or READY)."""
     out: list[dict] = []
@@ -1378,17 +1392,15 @@ def _delegatable_imported(tenant_id: str) -> list[dict]:
         a = rec.get("analysis", {})
         fw = a.get("framework", {}).get("framework")
         rt = a.get("runtime", {}).get("primary_language")
+        purpose = _imported_purpose(a)
         out.append(
             {
                 "agent_id": rec["agent_id"],
                 "token": rec["agent_id"],  # the exact role used to delegate
                 "framework": fw,
                 "runtime": rt,
-                "purpose": (
-                    f"imported {fw or rt or 'external'} agent "
-                    f"({len(a.get('capabilities', []))} capabilities, "
-                    f"{len(a.get('skills', []))} skills)"
-                ),
+                # The agent's real purpose first, so the Manager routes correctly.
+                "purpose": purpose[:280],
             }
         )
     return out
