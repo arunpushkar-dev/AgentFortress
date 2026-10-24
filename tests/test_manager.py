@@ -187,3 +187,27 @@ def test_non_manager_cannot_delegate_to_imported(tmp_path):
     # Recon has no wildcard and no matrix entry for the imported token -> refused.
     res = broker.delegate("Recon", token, "do it", 0)
     assert res.ok is False
+
+
+def test_history_is_injected_into_agent(tmp_path):
+    """Prior conversation turns are seeded so follow-ups keep context."""
+    from harness.llm.base import Message
+
+    settings = load_settings()
+    reg = FTERegistry.discover(settings)
+    ws = tmp_path / "ws"
+    ws.mkdir()
+    hist = [
+        Message("user", "research php2shell"),
+        Message("assistant", "php2shell is a PHP web shell used to gain remote access."),
+    ]
+    ra = build_agent(
+        reg.by_role("Manager"),
+        ScriptedLLMClient(replies=["FINAL: ok"]),
+        settings,
+        workspace=ws,
+        conversation_history=hist,
+    )
+    roles = [m.role for m in ra.agent.messages]
+    assert roles[:3] == ["system", "user", "assistant"]
+    assert "php2shell is a PHP web shell" in ra.agent.messages[2].content

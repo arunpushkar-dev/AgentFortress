@@ -1,18 +1,25 @@
 """Final end-to-end demo: an authorized, scoped pentest engagement (offline).
 
-Drives the real pentest crew through the full methodology - recon -> scan ->
+Drives a pentest crew through the full methodology - recon -> scan ->
 enumerate -> analyze -> report - entirely inside the fortress, with a human
 scope authorization up front and every action audited. It uses scripted models
 so the whole thing runs deterministically with no network and no API keys; a
 live run swaps in a real backend and the Docker sandbox.
 
 This lives at the repo root (NOT under harness/) because it is tenant/demo
-logic - the generic harness must never contain pentest specifics.
+logic - the generic harness must never contain pentest specifics. The demo is
+fully **self-contained**: it generates its own crew (and the matrix that lets
+them delegate) in a throwaway directory, so it depends on nothing shipped in
+``ftes/`` and keeps working no matter which agents the operator has added or
+deleted in their fortress.
 """
 
 from __future__ import annotations
 
-from harness.config import REPO_ROOT, load_settings
+import tempfile
+from pathlib import Path
+
+from harness.config import REPO_ROOT, InteractionMatrix, load_settings
 from harness.environment.scope import ScopeStore
 from harness.fte import FTERegistry
 from harness.llm import ScriptedLLMClient
@@ -20,6 +27,57 @@ from harness.observability.audit import AuditLedger
 from harness.runtime import build_agent, build_broker
 
 ENGAGEMENTS = REPO_ROOT / ".harness" / "engagements"
+
+# The demo crew it brings along: (folder, role, icon, profile, tools).
+_DEMO_CREW = [
+    ("lead", "Pentest Lead", "🎖", "read-only", ["read", "write", "delegate", "recall"]),
+    ("recon", "Recon", "🐰", "read-only", ["read", "write", "remember", "delegate"]),
+    ("scanner", "Scanner", "🔍", "pentest-active", ["bash", "write", "remember", "delegate"]),
+    ("enumerator", "Enumerator", "🧭", "pentest-active", ["bash", "write", "remember", "delegate"]),
+    ("vuln_analyst", "Vuln Analyst", "🧪", "read-only", ["read", "recall", "write", "remember"]),
+    ("reporter", "Reporter", "📝", "read-only", ["read", "write", "recall"]),
+]
+_DEMO_MATRIX = {
+    "Pentest Lead": ["Recon", "Scanner", "Enumerator", "Vuln Analyst", "Reporter"],
+    "Recon": ["Scanner"],
+    "Scanner": ["Enumerator"],
+    "Enumerator": ["Vuln Analyst"],
+    "Vuln Analyst": ["Reporter"],
+    "Reporter": [],
+}
+
+
+def _write_demo_crew(ftes_dir: Path) -> None:
+    """Write the throwaway demo crew (manifest + prompt) under ``ftes_dir``."""
+    for folder, role, icon, profile, tools in _DEMO_CREW:
+        d = ftes_dir / folder
+        d.mkdir(parents=True, exist_ok=True)
+        (d / "agent.yaml").write_text(
+            'apiVersion: "agentfortress/v1"\n'
+            'kind: "AIFTE"\n'
+            "identity:\n"
+            f'  role: "{role}"\n'
+            f'  icon: "{icon}"\n'
+            '  version: "1.0.0"\n'
+            f'  description: "{role} (demo crew)."\n'
+            f'intent: "{role} stage of the authorized assessment."\n'
+            "context:\n"
+            '  system_prompt: "system_prompt.md"\n'
+            "backend:\n"
+            '  suggested: "ollama"\n'
+            "tools:\n"
+            f"  allow: {tools}\n"
+            "guardrails:\n"
+            f'  profile: "{profile}"\n'
+            "collaboration:\n"
+            "  callable_by_peers: true\n"
+            "memory:\n"
+            "  long_term: true\n",
+            encoding="utf-8",
+        )
+        (d / "system_prompt.md").write_text(
+            f"# {role}\nYou are the {role} in an authorized, scoped engagement.\n", encoding="utf-8"
+        )
 
 
 def _scripts(domain: str) -> dict[str, list[str]]:
@@ -66,9 +124,15 @@ def _scripts(domain: str) -> dict[str, list[str]]:
 
 
 def run_pentest_demo(domain: str = "example.com", approver: str = "operator") -> dict:
-    """Run the scripted, authorized engagement and return a summary dict."""
+    """Run the scripted, authorized engagement and return a summary dict.
+
+    Self-contained: the demo generates its own crew in a throwaway directory and
+    supplies the matrix that lets them delegate, so it never relies on whatever
+    agents happen to be present in the operator's fortress.
+    """
     settings = load_settings()
-    registry = FTERegistry.discover(settings)
+    # The demo brings its OWN crew + matrix (independent of shipped ftes/).
+    settings.matrix = InteractionMatrix(allowed=dict(_DEMO_MATRIX))
 
     # 1. Human scope authorization (the gate) - required before anything active.
     ScopeStore().authorize(domain, ["target:read", "scan:active"], approver, note="demo engagement")
@@ -83,17 +147,21 @@ def run_pentest_demo(domain: str = "example.com", approver: str = "operator") ->
     def llm_for(role: str) -> ScriptedLLMClient:
         return ScriptedLLMClient(replies=list(scripts.get(role, ["FINAL: ok"])))
 
-    # 3. The Lead orchestrates the crew via the matrix-enforcing broker.
-    broker = build_broker(settings, registry, llm_for, workspace=ws, ledger=ledger)
-    lead = build_agent(
-        registry.by_role("Pentest Lead"),
-        llm_for("Pentest Lead"),
-        settings,
-        workspace=ws,
-        ledger=ledger,
-        broker=broker,
-    )
-    result = lead.run(f"run an authorized assessment of {domain}")
+    with tempfile.TemporaryDirectory(prefix="af-demo-crew-") as crew_dir:
+        _write_demo_crew(Path(crew_dir))
+        registry = FTERegistry.discover(settings, ftes_dir=Path(crew_dir))
+
+        # 3. The Lead orchestrates the crew via the matrix-enforcing broker.
+        broker = build_broker(settings, registry, llm_for, workspace=ws, ledger=ledger)
+        lead = build_agent(
+            registry.by_role("Pentest Lead"),
+            llm_for("Pentest Lead"),
+            settings,
+            workspace=ws,
+            ledger=ledger,
+            broker=broker,
+        )
+        result = lead.run(f"run an authorized assessment of {domain}")
 
     # 4. Gather outputs.
     from harness.memory.findings import FindingsStore

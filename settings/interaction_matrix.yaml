@@ -13,9 +13,6 @@
 # callee's callable_by_peers flag and the delegation-depth cap still apply.
 Manager: ["*"]
 
-Pentest Lead: ["Recon", "Scanner", "Enumerator", "Vuln Analyst", "Reporter"]
-Recon:        ["Scanner"]          # Recon may ask Scanner to confirm a live host
-Scanner:      ["Enumerator"]
-Enumerator:   ["Vuln Analyst"]
-Vuln Analyst: ["Reporter"]
-Reporter:     []                   # Reporter asks no one
+# Add one line per caller as you onboard specialist agents, e.g.:
+#   Pentest Lead: ["Recon", "Scanner"]
+# Anything not listed here is denied by default.

@@ -12,14 +12,17 @@
     --teal:#35cdb3; --azure:#3f9bf2; --violet:#b49cf0; --azureDeep:#2f6fe0;
     --brandGrad:linear-gradient(135deg,#35cdb3 0%,#3f9bf2 52%,#b49cf0 100%);
     --brandGradSoft:linear-gradient(135deg,#eafaf6 0%,#eef4fe 52%,#f4effc 100%);
-    --bg:#ffffff; --sidebar:#f6f8fb; --hover:#eaf1f7; --sel:#e7eefc;
-    --text:#14161c; --muted:#7e8591; --line:#e5e9f0;
-    --in:#eef1f6; --out:#14161c; --accent:#3f7bef; --accentSoft:#eaf1fe;
-    --good:#13a06a; --bad:#d1435b; --warn:#b7791f;
+    /* light pastel surfaces so the glassy shield logo stands out distinctly */
+    --bg:#fbfcff; --sidebar:#eef3fc; --hover:#e4ecf8; --sel:#e4ecfd;
+    --text:#1b2030; --muted:#808aa3; --line:#e6ebf6;
+    --in:#eef3fc; --out:#2b3045; --accent:#4f72ef; --accentSoft:#eef2fe;
+    --card:#f6f9ff; --good:#13a06a; --bad:#d1435b; --warn:#b7791f;
   }
   *{box-sizing:border-box}
   html,body{height:100%}
   body{margin:0;background:var(--bg);color:var(--text);
+       background-image:linear-gradient(135deg,rgba(53,205,179,.07) 0%,rgba(63,155,242,.05) 48%,rgba(180,156,240,.08) 100%);
+       background-attachment:fixed;
        font:14px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",system-ui,sans-serif}
   .app{display:flex;height:100vh;overflow:hidden}
 
@@ -29,10 +32,12 @@
   .side::before{content:"";position:absolute;top:0;left:0;right:0;height:3px;background:var(--brandGrad)}
   .side .top{padding:14px 14px 8px}
   .brand{display:flex;align-items:center;gap:10px;font-weight:800;font-size:16px;margin-bottom:12px;padding:2px 4px}
-  .brand img{width:30px;height:30px;object-fit:contain;filter:drop-shadow(0 2px 5px rgba(63,123,239,.28))}
+  .brand img{width:34px;height:34px;object-fit:contain;padding:3px;border-radius:10px;
+             background:#ffffff;box-shadow:0 2px 8px rgba(63,123,239,.22),inset 0 0 0 1px rgba(63,123,239,.08);
+             filter:drop-shadow(0 1px 2px rgba(47,111,224,.25))}
   .brand .wm{background:var(--brandGrad);-webkit-background-clip:text;background-clip:text;color:transparent;letter-spacing:-.2px}
   .brand .sub{font-weight:500;color:var(--muted);font-size:11.5px;-webkit-text-fill-color:var(--muted)}
-  .search{width:100%;border:0;background:#ececf0;border-radius:10px;padding:9px 12px;font-size:13px;color:var(--text)}
+  .search{width:100%;border:1px solid var(--line);background:#ffffff;border-radius:10px;padding:9px 12px;font-size:13px;color:var(--text)}
   .search::placeholder{color:#9a9aa0}
   .list{flex:1;overflow-y:auto;padding:6px 8px}
   .rowlabel{font-size:11px;text-transform:uppercase;letter-spacing:.05em;color:var(--muted);padding:10px 10px 4px}
@@ -74,28 +79,46 @@
   .body{flex:1;overflow-y:auto;padding:22px 16% 22px 22px}
   @media(max-width:900px){.body{padding:22px}}
   .stamp{text-align:center;color:var(--muted);font-size:12px;margin:14px 0}
-  .msg{display:flex;margin:8px 0}
-  .msg .bubble{max-width:78%;padding:10px 14px;border-radius:18px;font-size:14px;white-space:pre-wrap;word-break:break-word}
-  .msg.in{justify-content:flex-start}
-  .msg.in .bubble{background:var(--in);color:var(--text);border-bottom-left-radius:6px}
+  /* ====== WhatsApp-style multi-party conversation ====== */
+  .msg{display:flex;margin:9px 0;gap:9px;align-items:flex-end}
+  .bubble{max-width:74%;padding:9px 13px;border-radius:16px;font-size:13.5px;line-height:1.5;word-break:break-word}
+  .bubble b{font-weight:700} .bubble em{font-style:italic}
+  .bubble code{background:rgba(63,123,239,.1);padding:1px 5px;border-radius:5px;font-size:12px;font-family:ui-monospace,Menlo,Consolas,monospace}
+  /* YOU — right side */
   .msg.out{justify-content:flex-end}
-  .msg.out .bubble{background:var(--out);color:#fff;border-bottom-right-radius:6px}
-  .tool{display:flex;justify-content:flex-start;margin:6px 0}
-  .tool .chip{max-width:78%;background:#f2f2f6;border:1px solid var(--line);border-radius:12px;padding:8px 12px;font-size:12.5px;color:#444}
+  .msg.out .bubble{background:var(--brandGrad);color:#fff;border-bottom-right-radius:5px;box-shadow:0 1px 4px rgba(63,123,239,.22)}
+  /* AGENTS — left side, each with avatar + name (group-chat style) */
+  .msg.left{justify-content:flex-start;align-items:flex-start}
+  .cav{width:30px;height:30px;border-radius:50%;flex:0 0 30px;object-fit:cover;background:var(--brandGradSoft);
+       display:flex;align-items:center;justify-content:center;font-size:16px;overflow:hidden;box-shadow:0 1px 3px rgba(20,30,60,.12)}
+  .msg.left .col{display:flex;flex-direction:column;min-width:0;max-width:calc(100% - 40px)}
+  .who{font-size:11.5px;font-weight:800;color:#58627a;margin:0 0 3px 4px;display:flex;align-items:center;gap:6px}
+  .who .tag{font-weight:600;color:var(--muted)} .who .to{color:var(--azureDeep)}
+  .msg.left .bubble{background:#fff;border:1px solid var(--line);color:var(--text);border-bottom-left-radius:5px;box-shadow:0 1px 3px rgba(20,30,60,.05)}
+  /* Manager = brand tint; specialist/imported = mint tint; a delegation ASK = soft brand */
+  .msg.mgr .bubble{background:#fff;border-color:#e2e8f6}
+  .msg.spec .bubble{background:#f2fbf8;border-color:#d6efe6}
+  .msg.ask .bubble{background:var(--brandGradSoft);border-color:#dde6f6}
+  .msg .bubble .meta{font-size:11px;color:var(--muted);margin-top:5px}
+  /* in-bubble markdown tables */
+  .bubble table.chatt{border-collapse:collapse;margin:6px 0 2px;font-size:12px;width:100%}
+  .bubble table.chatt th,.bubble table.chatt td{border:1px solid var(--line);padding:4px 8px;text-align:left;word-break:normal;overflow-wrap:break-word}
+  .bubble table.chatt th{background:var(--brandGradSoft);font-weight:700}
+  .msg.left .bubble.wide,.msg.left .col:has(table) .bubble{max-width:none}
+  .msg.left .col:has(table){max-width:calc(100% - 40px);width:560px}
+  .tool{display:flex;justify-content:flex-start;margin:6px 0 6px 39px}
+  .tool .chip{max-width:74%;background:#f2f4f9;border:1px solid var(--line);border-radius:12px;padding:8px 12px;font-size:12.5px;color:#444}
   .tool .chip .k{font-weight:700}
   .tool .chip.deny{border-color:#f2c0c8;background:#fdecef}
   .tool .chip .allow{color:var(--good)} .tool .chip .denyv{color:var(--bad)}
-  .metaline{color:var(--muted);font-size:11.5px;text-align:center;margin-top:8px}
-  /* ----- multi-agent conversation (Manager <-> specialists) ----- */
-  .nmhdr{display:flex;align-items:center;gap:7px;font-size:11.5px;font-weight:700;color:#5a6274;margin:2px 2px 3px}
-  .nmhdr img,.nmhdr .em{width:18px;height:18px;border-radius:50%;object-fit:cover;flex:0 0 18px;display:inline-flex;align-items:center;justify-content:center;font-size:12px;background:var(--brandGradSoft)}
-  .msg.agent{justify-content:flex-start;flex-direction:column;align-items:flex-start}
-  .msg.agent .bubble{background:#fff;border:1px solid var(--line);color:var(--text);border-bottom-left-radius:6px}
-  .deleg{margin:10px 0 4px}
-  .deleg .route{display:flex;align-items:center;gap:7px;font-size:11.5px;color:var(--muted);margin:0 2px 4px}
-  .deleg .route b{color:#4a5169} .deleg .route .em{font-size:13px}
-  .deleg .ask{max-width:78%;background:var(--brandGradSoft);border:1px solid #dfe6f5;border-radius:14px;border-top-left-radius:6px;padding:9px 13px;font-size:13px;color:#3d4559;white-space:pre-wrap;word-break:break-word}
-  .think{color:var(--muted);font-size:12px;font-style:italic;margin:3px 4px;opacity:.85}
+  .metaline{color:var(--muted);font-size:11.5px;text-align:center;margin:10px 0}
+  .think{color:#7a8299;font-size:12px;margin:2px 4px 2px 43px;opacity:.9}
+  /* error / needs-attention card inside a specialist bubble */
+  .errcard .eh{font-weight:700;color:#b25a12;display:flex;align-items:center;gap:6px}
+  .errcard .ed{color:#55607a;font-size:12.5px;margin-top:3px}
+  .errcard .raw{color:var(--muted);font-size:11px;margin-top:6px;white-space:pre-wrap;word-break:break-word;opacity:.85}
+  .cfgbtn{margin-top:9px;display:inline-flex;align-items:center;gap:6px;background:var(--brandGrad);color:#fff;border:0;border-radius:9px;padding:7px 13px;font-size:12.5px;font-weight:700;cursor:pointer;box-shadow:0 2px 7px rgba(63,123,239,.28)}
+  .cfgbtn:hover{filter:brightness(1.06)}
 
   .composer{border-top:1px solid var(--line);padding:12px 20px;display:flex;gap:10px;align-items:center}
   .composer .plus{width:34px;height:34px;border-radius:50%;border:1px solid var(--line);background:#fff;cursor:pointer;font-size:18px;color:#666}
@@ -107,7 +130,7 @@
   /* ---------- fortress views (tables/cards) ---------- */
   .view{padding:24px}
   .view h2{margin:0 0 14px;font-size:18px}
-  .card{background:#fafafd;border:1px solid var(--line);border-left:4px solid var(--accent);border-radius:12px;padding:14px;margin-bottom:12px}
+  .card{background:var(--card);border:1px solid var(--line);border-left:4px solid var(--accent);border-radius:12px;padding:14px;margin-bottom:12px}
   .pill{display:inline-block;background:#efeff4;border-radius:999px;padding:2px 10px;font-size:12px;margin:2px 4px 2px 0}
   table{width:100%;border-collapse:collapse;font-size:13px}
   th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--line);vertical-align:top}
@@ -307,7 +330,7 @@ function renderMain(){
 function renderAgent(content){
   const a=agentByFolder(sel);
   if(!a){content.appendChild(el('<div class="view"><p>No agents. Copy ftes/_template/ to add one.</p></div>'));return;}
-  if(!threads[a.folder]) threads[a.folder]=[{who:'in',text:introText(a)}];
+  if(!threads[a.folder]) threads[a.folder]=[{who:'in',name:a.role,text:introText(a)}];
   content.appendChild(el(`<div class="head">
     ${avatar(a,'')}
     <div class="htext"><div class="htitle">${esc(a.role)}</div>
@@ -354,7 +377,36 @@ function roleMeta(role){
   if(im) return {url:im.icon_url, em:'📦', role:im.agent_id};
   return {url:null, em:'🤖', role:role};
 }
-function avSnip(m){ return m.url?`<img src="${esc(m.url)}" alt=""/>`:`<span class="em">${esc(m.em)}</span>`; }
+function avCav(m){ return m.url?`<img src="${esc(m.url)}" alt="" style="width:100%;height:100%;object-fit:cover">`:esc(m.em); }
+function avInline(m){ return m.url?`<img src="${esc(m.url)}" alt="" style="width:16px;height:16px;border-radius:50%;object-fit:cover;vertical-align:middle">`:`<span>${esc(m.em)}</span>`; }
+// Flatten a structured task (object/array) into readable text (mirrors the backend).
+function stringifyTask(t){
+  if(t==null) return '';
+  if(typeof t==='string') return t;
+  if(Array.isArray(t)) return t.map(stringifyTask).filter(Boolean).join('\n');
+  if(typeof t==='object') return Object.entries(t)
+    .filter(([,v])=>v!=null && String(v).trim()!=='')
+    .map(([k,v])=>`**${k}:** ${typeof v==='object'?JSON.stringify(v):v}`).join('\n');
+  return String(t);
+}
+// A delegation that failed because the specialist has no reachable/working model.
+function isModelError(txt){
+  return /LLMError|Completion failed|Connection error|no model|not configured|Could not reach|unreachable|API key|Ollama|refused the connection/i.test(txt||'');
+}
+function classifyError(txt){
+  const s=String(txt||'');
+  if(/docker/i.test(s)) return 'docker';
+  if(isModelError(s)) return 'model';
+  return 'error';
+}
+// Open the model-config dialog for a delegated role (FTE or imported agent).
+function configureRole(role){
+  const f=(AGENTS||[]).find(x=>x.role===role);
+  if(f){ openModelConfig(f); return; }
+  const im=(IMPORTED||[]).find(x=>x.agent_id===role);
+  if(im){ openImportedModelConfig(im); return; }
+  toast('No configurable agent named “'+esc(role)+'”.',false);
+}
 // Strip the ReAct wire protocol (ACTION {json} / FINAL:) so only prose shows in chat.
 function stripProtocol(s){
   if(!s) return '';
@@ -362,28 +414,83 @@ function stripProtocol(s){
   if(i>=0) t=t.slice(0,i);
   return t.replace(/^\s*FINAL:\s*/i,'').trim();
 }
+// Minimal, safe markdown -> HTML (bold/italic/code/headers/lists/pipe-tables).
+function mdSplitRow(line){ return line.replace(/^\s*\|/,'').replace(/\|\s*$/,'').split('|').map(s=>s.trim()); }
+function mdTables(t){
+  const lines=t.split('\n'), out=[]; let i=0;
+  const sep=/^\s*\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)*\|?\s*$/;
+  while(i<lines.length){
+    if(lines[i].indexOf('|')>=0 && i+1<lines.length && sep.test(lines[i+1])){
+      const head=mdSplitRow(lines[i]); i+=2; const rows=[];
+      while(i<lines.length && lines[i].indexOf('|')>=0 && lines[i].trim()){ rows.push(mdSplitRow(lines[i])); i++; }
+      let tb='<table class="chatt"><thead><tr>'+head.map(h=>`<th>${h}</th>`).join('')+'</tr></thead><tbody>';
+      rows.forEach(r=>{ tb+='<tr>'+head.map((_,j)=>`<td>${r[j]!=null?r[j]:''}</td>`).join('')+'</tr>'; });
+      out.push(tb+'</tbody></table>');
+    } else { out.push(lines[i]); i++; }
+  }
+  return out.join('\n');
+}
+function md(s){
+  if(s==null) return '';
+  const raw=String(s);
+  try{
+    let t=raw.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+    t=t.replace(/`([^`]+)`/g,'<code>$1</code>');
+    t=t.replace(/\*\*([^*]+)\*\*/g,'<b>$1</b>');
+    t=t.replace(/(^|[^*])\*([^*\n]+)\*(?!\*)/g,'$1<em>$2</em>');
+    t=t.replace(/^\s{0,3}#{1,6}\s*(.+?)\s*$/gm,'<b>$1</b>');
+    t=mdTables(t);
+    t=t.replace(/^\s*[-•]\s+(.+)$/gm,'• $1');
+    t=t.replace(/\n/g,'<br>');
+    return t.replace(/<br>\s*(<table)/g,'$1').replace(/(<\/table>)\s*<br>/g,'$1');
+  }catch(_){ return esc(raw).replace(/\n/g,'<br>'); }
+}
+// A left-side (agent) chat row: avatar + name header + bubble.
+function leftRow(meta, roleClass, whoHtml, bodyHtml){
+  return el(`<div class="msg left ${roleClass}"><div class="cav">${avCav(meta)}</div>
+    <div class="col"><div class="who">${whoHtml}</div><div class="bubble">${bodyHtml}</div></div></div>`);
+}
 function renderMsg(m){
   if(m.who==='tool'){
     return el(`<div class="tool"><div class="chip ${m.allowed?'':'deny'}">
       <span class="k">🔧 ${esc(m.tool)}</span> <span class="${m.allowed?'allow':'denyv'}">${m.allowed?'allowed':'DENIED'}</span><br/>${esc(m.text)}</div></div>`);
   }
   if(m.who==='meta') return el(`<div class="metaline">${esc(m.text)}</div>`);
-  if(m.who==='think') return el(`<div class="think">💭 ${esc(m.text)}</div>`);
-  if(m.who==='deleg'){
-    const to=roleMeta(m.role), mg=roleMeta('Manager');
-    return el(`<div class="deleg"><div class="route">${avSnip(mg)} <b>Manager</b> <span>→</span> ${avSnip(to)} <b>${esc(to.role)}</b></div>
-      <div class="ask">${esc(m.text)||'(no task text)'}</div></div>`);
+  if(m.who==='out') return el(`<div class="msg out"><div class="bubble">${esc(m.text)}</div></div>`);
+  if(m.who==='think'){
+    const mg=roleMeta('Manager');
+    return leftRow(mg,'mgr',`${esc(mg.role)} <span class="tag">· planning</span>`, md(m.text));
   }
-  if(m.who==='agent'){
+  if(m.who==='deleg'){  // Manager asks a specialist
+    const mg=roleMeta('Manager'), to=roleMeta(m.role);
+    return leftRow(mg,'ask',
+      `${esc(mg.role)} <span class="tag">asked</span> ${avInline(to)} <b class="to">${esc(to.role)}</b>`,
+      md(stringifyTask(m.text))||'(no task)');
+  }
+  if(m.who==='agent'){  // a specialist / imported agent reply
     const me=roleMeta(m.role);
-    const flag=m.denied?' · <span style="color:var(--bad);font-weight:700">could not complete</span>':'';
-    return el(`<div class="msg agent"><div class="nmhdr">${avSnip(me)} ${esc(me.role)}${flag}</div><div class="bubble">${esc(m.text)}</div></div>`);
+    const cls = m.role==='Manager' ? 'mgr' : 'spec';
+    if(m.denied){
+      const kind=classifyError(m.text);
+      let eh,ed,btn='';
+      if(kind==='docker'){ eh='⚠️ Needs Docker';
+        ed=`<b>${esc(me.role)}</b> is an imported agent that runs in the Fortress secure sandbox. Start <b>Docker Desktop</b>, then send your message again.`; }
+      else if(kind==='model'){ eh='⚠️ No model configured';
+        ed=`<b>${esc(me.role)}</b> has no reachable model — each agent uses its own dedicated model.`;
+        btn=`<button class="cfgbtn">⚙️ Configure ${esc(me.role)}’s model</button>`; }
+      else { eh='⚠️ Could not complete'; ed=`<b>${esc(me.role)}</b> couldn’t finish the task.`; }
+      const node=leftRow(me,cls,`${esc(me.role)} <span class="tag" style="color:var(--bad)">· couldn’t complete</span>`,
+        `<div class="errcard"><div class="eh">${eh}</div><div class="ed">${ed}</div><div class="raw">${esc(m.text)}</div>${btn}</div>`);
+      if(kind==='model'){ const b=node.querySelector('.cfgbtn'); if(b) b.onclick=()=>configureRole(m.role); }
+      return node;
+    }
+    return leftRow(me,cls,esc(me.role),md(m.text));
   }
-  if((m.who==='in'||m.who==='agent')&&m.name){
+  if(m.who==='in' && m.name){  // Manager (or named) message
     const me=roleMeta(m.name);
-    return el(`<div class="msg agent"><div class="nmhdr">${avSnip(me)} ${esc(me.role)}</div><div class="bubble">${esc(m.text)}</div></div>`);
+    return leftRow(me, m.name==='Manager'?'mgr':'spec', esc(me.role), md(m.text));
   }
-  return el(`<div class="msg ${m.who}"><div class="bubble">${esc(m.text)}</div></div>`);
+  return el(`<div class="msg left"><div class="col"><div class="bubble">${md(m.text)}</div></div></div>`);
 }
 function push(a,msg){ threads[a.folder].push(msg);
   const body=document.getElementById('chatbody');
@@ -395,7 +502,7 @@ async function sendTask(a){
   const bk=await api(`/api/ftes/${encodeURIComponent(a.folder)}/backend`).catch(()=>null);
   if(bk && !bk.configured){
     input.value=''; push(a,{who:'out',text:task});
-    push(a,{who:'in',text:`⚙️ ${a.role} has no model configured yet. Each agent uses its own dedicated model. I’ve opened model configuration — pick a provider and model, add the API key if required, click Test connection, then Save. After that, send your message again.`});
+    push(a,{who:'in',name:a.role,text:`⚙️ ${a.role} has no model configured yet. Each agent uses its own dedicated model. I’ve opened model configuration — pick a provider and model, add the API key if required, click Test connection, then Save. After that, send your message again.`});
     openModelConfig(a);
     return;
   }
@@ -415,12 +522,19 @@ async function sendTask(a){
     let d; try{ d=JSON.parse(data.join('\n')); }catch(_){ return; }
     sawAny=true;
     if(d.type==='assistant'){
-      const t=stripProtocol(d.content); if(t) push(a,{who:'think',text:t});
+      // Only show interim "planning" when this step leads to a tool/delegation.
+      // A direct-answer step has no ACTION and is already shown by the `final`
+      // event — rendering it here too would duplicate the message.
+      if(/\bACTION:\s*[\{\[]/.test(d.content||'')){
+        const t=stripProtocol(d.content); if(t) push(a,{who:'think',text:t});
+      }
     } else if(d.type==='tool'){
       if(d.tool==='delegate'){
         const role=(d.args&&d.args.role)||'specialist';
         push(a,{who:'deleg',role,text:(d.args&&d.args.task)||''});
-        push(a,{who:'agent',role,text:(d.observation||'(no reply)'),denied:!d.allowed});
+        const obs=d.observation||'(no reply)';
+        const failed=!d.allowed || /^\s*(ERROR|DENIED):/i.test(obs);
+        push(a,{who:'agent',role,text:obs,denied:failed});
       } else {
         push(a,{who:'tool',tool:d.tool,allowed:d.allowed,text:(d.observation||'').slice(0,300)});
       }

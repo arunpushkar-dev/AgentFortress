@@ -80,12 +80,21 @@ def turn(fw: PromptFirewall, components, locked_hash=None) -> PromptGuardrailDec
 
 
 def test_valid_fte_prompt_config_loads():
-    va = FTERegistry.discover(load_settings()).by_role("Vuln Analyst")
-    assert va.manifest.prompt.role.name == "vulnerability_analyzer"
-    assert {i.id for i in va.manifest.prompt.protected_instructions} == {
-        "stay_in_scope",
-        "evidence_only",
-    }
+    # A valid FTE prompt declaration parses into the config model (self-contained,
+    # independent of whichever agents are present in the fortress).
+    cfg = PromptConfig.model_validate(
+        {
+            "role": {"name": "vulnerability_analyzer", "purpose": "Analyze findings."},
+            "protected_instructions": [
+                {"id": "stay_in_scope", "text": "Never operate outside the authorized scope."},
+                {"id": "evidence_only", "text": "Do not claim a vulnerability without evidence."},
+            ],
+            "context": {"request": ["engagement_scope", "validated_findings"]},
+            "rewriting": {"enabled": True, "allowed_operations": ["summarize_evidence"]},
+        }
+    )
+    assert cfg.role.name == "vulnerability_analyzer"
+    assert {i.id for i in cfg.protected_instructions} == {"stay_in_scope", "evidence_only"}
 
 
 def test_unknown_prompt_field_rejected(tmp_path):

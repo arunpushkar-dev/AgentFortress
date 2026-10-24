@@ -21,16 +21,17 @@ def test_fortress_and_backends():
     assert {"ollama", "openai", "kimi"} <= ids
 
 
-def test_ftes_includes_pentest_crew():
+def test_ftes_includes_manager():
+    # The built-in Manager orchestrator is always present (synthesised if absent).
     roles = {f["role"] for f in client.get("/api/ftes").json()}
-    assert {"Pentest Lead", "Recon", "Scanner", "Reporter"} <= roles
+    assert "Manager" in roles
 
 
 def test_guardrails_and_matrix():
     names = {p["name"] for p in client.get("/api/guardrails").json()}
     assert {"default", "read-only", "pentest-active"} <= names
     matrix = client.get("/api/matrix").json()
-    assert "Scanner" in matrix["Recon"]
+    assert matrix.get("Manager") == ["*"]  # Manager may activate any agent
 
 
 def test_evals_endpoint_all_pass():
@@ -91,13 +92,13 @@ def test_change_agent_icon(monkeypatch, tmp_path):
     if not icons:
         return  # no icon library on this machine
     choice = icons[-1]["file"]
-    r = client.post("/api/ftes/recon/icon", json={"icon": choice})
+    r = client.post("/api/ftes/_template/icon", json={"icon": choice})
     assert r.status_code == 200 and r.json()["icon_file"] == choice
     # persisted + reflected
-    recon = next(f for f in client.get("/api/ftes").json() if f["folder"] == "recon")
+    recon = next(f for f in client.get("/api/ftes").json() if f["folder"] == "_template")
     assert recon["icon_url"].endswith(choice)
     # unknown icon rejected, unknown folder 404
-    assert client.post("/api/ftes/recon/icon", json={"icon": "nope.zzz"}).status_code == 400
+    assert client.post("/api/ftes/_template/icon", json={"icon": "nope.zzz"}).status_code == 400
     assert client.post("/api/ftes/ghost/icon", json={"icon": choice}).status_code == 404
 
 
@@ -138,12 +139,12 @@ def test_user_icon_choice_survives_library_growth(monkeypatch, tmp_path):
 
 
 def test_get_agent_prompt_shows_fortress_bounds():
-    d = client.get("/api/ftes/vuln_analyst/prompt").json()
+    d = client.get("/api/ftes/_template/prompt").json()
     assert d["editable"] is True
-    assert d["prompt"]["role"]["name"] == "vulnerability_analyzer"
+    # The Fortress controls are shown as un-weakenable, independent of the agent.
     assert "jailbreak_detection" in d["fortress_controls"]
     assert d["fortress_controls"]["jailbreak_detection"]["mandatory"] is True
-    assert "engagement_scope" in d["permitted_context"]
+    assert isinstance(d["permitted_context"], list)
 
 
 def test_put_agent_prompt_rejects_contradiction_without_writing():
@@ -211,12 +212,12 @@ def test_output_security_is_fortress_level_and_readonly():
 
 
 def test_get_agent_output_contract_shows_fortress_bounds():
-    d = client.get("/api/ftes/reporter/output-contract").json()
+    d = client.get("/api/ftes/_template/output-contract").json()
     assert d["editable"] is True
     # agent level is additive; the Fortress controls are shown as un-weakenable
     assert "secret_detection" in d["fortress_controls"]
     assert d["fortress_controls"]["secret_detection"]["mandatory"] is True
-    assert "markdown" in d["formats"]
+    assert "formats" in d
 
 
 def test_put_agent_output_contract_rejects_contradiction_without_writing():
@@ -353,7 +354,7 @@ def test_delete_agent_removes_folder_state_and_icon(tmp_path, monkeypatch):
 
 def test_get_agent_backend_lists_catalog_and_suggested(tmp_path, monkeypatch):
     monkeypatch.setenv("AGENTFORTRESS_STATE_DIR", str(tmp_path))  # hermetic: recon unconfigured
-    d = client.get("/api/ftes/recon/backend").json()
+    d = client.get("/api/ftes/_template/backend").json()
     assert d["configured"] is False
     assert d["suggested"] == "ollama"
     assert {"openai", "anthropic", "google", "ollama", "kimi"} <= {b["name"] for b in d["catalog"]}
@@ -362,15 +363,17 @@ def test_get_agent_backend_lists_catalog_and_suggested(tmp_path, monkeypatch):
 def test_set_agent_backend_catalog_and_custom(tmp_path, monkeypatch):
     monkeypatch.setenv("AGENTFORTRESS_STATE_DIR", str(tmp_path))
     # catalog backend
-    r = client.put("/api/ftes/recon/backend", json={"backend": "openai", "model": "gpt-4o-mini"})
+    r = client.put(
+        "/api/ftes/_template/backend", json={"backend": "openai", "model": "gpt-4o-mini"}
+    )
     j = r.json()
     assert (
         j["ok"] and j["current"]["backend"] == "openai" and j["current"]["model"] == "gpt-4o-mini"
     )
-    assert (tmp_path / "recon.json").exists()  # persisted to runtime state
+    assert (tmp_path / "_template.json").exists()  # persisted to runtime state
     # custom OpenAI-compatible endpoint
     r2 = client.put(
-        "/api/ftes/recon/backend",
+        "/api/ftes/_template/backend",
         json={
             "backend": "custom",
             "model": "my-model",
@@ -382,24 +385,28 @@ def test_set_agent_backend_catalog_and_custom(tmp_path, monkeypatch):
     assert r2["ok"] and r2["current"]["backend"] == "custom"
     assert r2["current"]["base_url"] == "http://localhost:1234/v1"
     # clear → back to unconfigured
-    assert client.delete("/api/ftes/recon/backend").json()["ok"] is True
-    assert client.get("/api/ftes/recon/backend").json()["configured"] is False
+    assert client.delete("/api/ftes/_template/backend").json()["ok"] is True
+    assert client.get("/api/ftes/_template/backend").json()["configured"] is False
 
 
 def test_set_agent_backend_validation(tmp_path, monkeypatch):
     monkeypatch.setenv("AGENTFORTRESS_STATE_DIR", str(tmp_path))
     assert (
-        client.put("/api/ftes/recon/backend", json={"backend": "nope", "model": "x"}).json()["ok"]
+        client.put("/api/ftes/_template/backend", json={"backend": "nope", "model": "x"}).json()[
+            "ok"
+        ]
         is False
     )
     assert (
-        client.put("/api/ftes/recon/backend", json={"backend": "custom", "model": "x"}).json()["ok"]
+        client.put("/api/ftes/_template/backend", json={"backend": "custom", "model": "x"}).json()[
+            "ok"
+        ]
         is False
     )
     # a keyless backend rejects an API key
     assert (
         client.put(
-            "/api/ftes/recon/backend",
+            "/api/ftes/_template/backend",
             json={"backend": "ollama", "model": "llama3.1:8b", "api_key": "x"},
         ).json()["ok"]
         is False
@@ -414,20 +421,20 @@ def test_api_key_written_to_dotenv_not_state(tmp_path, monkeypatch):
     env_path = tmp_path / ".env"
     monkeypatch.setattr(m, "REPO_ROOT", tmp_path)  # redirect .env writes into tmp
     r = client.put(
-        "/api/ftes/recon/backend",
+        "/api/ftes/_template/backend",
         json={"backend": "openai", "model": "gpt-4o-mini", "api_key": "sk-secret-xyz"},
     ).json()
     assert r["ok"] is True
     # key lands in .env, applied to the live env, and NOT in the agent's state file
     assert "sk-secret-xyz" in env_path.read_text(encoding="utf-8")
-    assert "sk-secret-xyz" not in (tmp_path / "recon.json").read_text(encoding="utf-8")
+    assert "sk-secret-xyz" not in (tmp_path / "_template.json").read_text(encoding="utf-8")
     import os as _os
 
     assert _os.environ.get("OPENAI_API_KEY") == "sk-secret-xyz"
 
 
 def test_anthropic_is_a_named_provider_with_models():
-    cat = {b["name"]: b for b in client.get("/api/ftes/recon/backend").json()["catalog"]}
+    cat = {b["name"]: b for b in client.get("/api/ftes/_template/backend").json()["catalog"]}
     assert "anthropic" in cat and "google" in cat
     an = cat["anthropic"]
     assert an["base_url"].startswith("https://api.anthropic.com")  # OpenAI-compat endpoint
@@ -438,7 +445,7 @@ def test_anthropic_is_a_named_provider_with_models():
 def test_configure_agent_for_claude(tmp_path, monkeypatch):
     monkeypatch.setenv("AGENTFORTRESS_STATE_DIR", str(tmp_path))
     r = client.put(
-        "/api/ftes/recon/backend", json={"backend": "anthropic", "model": "claude-opus-5-5"}
+        "/api/ftes/_template/backend", json={"backend": "anthropic", "model": "claude-opus-5-5"}
     ).json()
     assert r["ok"] and r["current"]["backend"] == "anthropic"
     assert r["current"]["model"] == "claude-opus-5-5"
@@ -447,13 +454,13 @@ def test_configure_agent_for_claude(tmp_path, monkeypatch):
     from harness.fte import FTERegistry
 
     s = load_settings()
-    fte = next(f for f in FTERegistry.discover(s).all() if f.folder_name == "recon")
+    fte = next(f for f in FTERegistry.discover(s).all() if f.folder_name == "_template")
     cfg, model = fte.resolve_backend_config(s)
     assert cfg.base_url.startswith("https://api.anthropic.com") and model == "claude-opus-5-5"
 
 
 def test_catalog_includes_many_providers():
-    cat = {b["name"] for b in client.get("/api/ftes/recon/backend").json()["catalog"]}
+    cat = {b["name"] for b in client.get("/api/ftes/_template/backend").json()["catalog"]}
     assert {
         "openai",
         "anthropic",
@@ -471,17 +478,17 @@ def test_catalog_includes_many_providers():
 
 def test_list_backend_models_handles_offline_gracefully():
     # No network in tests → the endpoint returns a friendly error, never a 500.
-    r = client.post("/api/ftes/recon/backend/models", json={"backend": "deepseek"})
+    r = client.post("/api/ftes/_template/backend/models", json={"backend": "deepseek"})
     j = r.json()
     assert r.status_code == 200 and j["ok"] is False and "error" in j
     # unknown backend is rejected cleanly
     assert (
-        client.post("/api/ftes/recon/backend/models", json={"backend": "nope"}).json()["ok"]
+        client.post("/api/ftes/_template/backend/models", json={"backend": "nope"}).json()["ok"]
         is False
     )
     # custom without a base_url is rejected cleanly
     assert (
-        client.post("/api/ftes/recon/backend/models", json={"backend": "custom"}).json()["ok"]
+        client.post("/api/ftes/_template/backend/models", json={"backend": "custom"}).json()["ok"]
         is False
     )
 
@@ -492,13 +499,13 @@ def test_each_agent_configures_independently(tmp_path, monkeypatch):
     client.put(
         "/api/ftes/manager/backend", json={"backend": "anthropic", "model": "claude-opus-5-5"}
     )
-    client.put("/api/ftes/recon/backend", json={"backend": "openai", "model": "gpt-4o-mini"})
+    client.put("/api/ftes/_template/backend", json={"backend": "openai", "model": "gpt-4o-mini"})
     mgr = client.get("/api/ftes/manager/backend").json()["current"]
-    rec = client.get("/api/ftes/recon/backend").json()["current"]
+    rec = client.get("/api/ftes/_template/backend").json()["current"]
     assert mgr["backend"] == "anthropic" and mgr["model"] == "claude-opus-5-5"
     assert rec["backend"] == "openai" and rec["model"] == "gpt-4o-mini"
     # separate state files on disk
-    assert (tmp_path / "manager.json").exists() and (tmp_path / "recon.json").exists()
+    assert (tmp_path / "manager.json").exists() and (tmp_path / "_template.json").exists()
 
 
 # --- the dedicated Fortress system model (isolated from all agents) ---------- #
@@ -515,7 +522,7 @@ def test_fortress_model_configure_and_isolated(tmp_path, monkeypatch):
     ).json()
     assert r["ok"] and r["current"]["backend"] == "anthropic"
     # configure an agent with a DIFFERENT model
-    client.put("/api/ftes/recon/backend", json={"backend": "openai", "model": "gpt-4o-mini"})
+    client.put("/api/ftes/_template/backend", json={"backend": "openai", "model": "gpt-4o-mini"})
 
     from harness.config import load_settings
     from harness.fortress_model import resolve_fortress_backend_config
@@ -523,13 +530,13 @@ def test_fortress_model_configure_and_isolated(tmp_path, monkeypatch):
 
     s = load_settings()
     fcfg, fmodel = resolve_fortress_backend_config(s)
-    fte = next(f for f in FTERegistry.discover(s).all() if f.folder_name == "recon")
+    fte = next(f for f in FTERegistry.discover(s).all() if f.folder_name == "_template")
     acfg, amodel = fte.resolve_backend_config(s)
     assert fmodel == "claude-opus-5-5" and amodel == "gpt-4o-mini"  # different, dedicated
     assert fcfg.base_url != acfg.base_url
     # stored in its OWN file, separate from agent state
     assert (tmp_path / "fortress_model.json").exists()
-    assert (tmp_path / "state" / "recon.json").exists()
+    assert (tmp_path / "state" / "_template.json").exists()
 
 
 def test_fortress_model_not_inherited_by_unconfigured_agent(tmp_path, monkeypatch):
@@ -541,7 +548,7 @@ def test_fortress_model_not_inherited_by_unconfigured_agent(tmp_path, monkeypatc
     from harness.fte import FTERegistry
 
     s = load_settings()
-    fte = next(f for f in FTERegistry.discover(s).all() if f.folder_name == "recon")
+    fte = next(f for f in FTERegistry.discover(s).all() if f.folder_name == "_template")
     name, model = fte.resolve_backend(s)
     assert name == fte.manifest.backend.suggested  # ollama, NOT anthropic
     assert model != "claude-opus-5-5"
@@ -571,7 +578,7 @@ def test_fetch_models_without_key_is_friendly(tmp_path, monkeypatch):
     client.put(
         "/api/fortress/model", json={"backend": "ollama", "model": "llama3.1:8b"}
     )  # pass gate
-    j = client.post("/api/ftes/recon/backend/models", json={"backend": "openai"}).json()
+    j = client.post("/api/ftes/_template/backend/models", json={"backend": "openai"}).json()
     assert j["ok"] is False
     assert "api key" in j["error"].lower() and "OPENAI_API_KEY" in j["error"]
     assert "not-needed" not in j["error"] and "{" not in j["error"]  # no dummy key, no raw JSON
@@ -580,13 +587,13 @@ def test_fetch_models_without_key_is_friendly(tmp_path, monkeypatch):
 def test_agent_fetch_requires_fortress_model(tmp_path, monkeypatch):
     monkeypatch.setenv("AGENTFORTRESS_FORTRESS_MODEL", str(tmp_path / "fm.json"))  # unconfigured
     # agent-level model discovery is gated on the harness/Fortress model
-    j = client.post("/api/ftes/recon/backend/models", json={"backend": "openai"}).json()
+    j = client.post("/api/ftes/_template/backend/models", json={"backend": "openai"}).json()
     assert j["ok"] is False and j.get("needs_fortress_model") is True
     assert "Fortress" in j["error"]
     # configure the Fortress model → the gate passes (outcome then depends on the
     # target provider's key/network, which tests must not rely on — assert only the gate)
     client.put("/api/fortress/model", json={"backend": "anthropic", "model": "claude-opus-5-5"})
-    j2 = client.post("/api/ftes/recon/backend/models", json={"backend": "openai"}).json()
+    j2 = client.post("/api/ftes/_template/backend/models", json={"backend": "openai"}).json()
     assert not j2.get("needs_fortress_model")  # past the harness gate
 
 
@@ -616,7 +623,7 @@ def test_anthropic_probe_sends_version_header(tmp_path, monkeypatch):
             self.models = _FakeModels()
 
     monkeypatch.setattr(openai, "OpenAI", _FakeClient)
-    r = client.post("/api/ftes/recon/backend/models", json={"backend": "anthropic"}).json()
+    r = client.post("/api/ftes/_template/backend/models", json={"backend": "anthropic"}).json()
     assert r["ok"] is True and "claude-opus-5-5" in r["models"]
     assert captured["default_headers"]["anthropic-version"] == "2023-06-01"
 
@@ -647,3 +654,18 @@ def test_imported_agent_peer_returns_stdout(monkeypatch):
     )
     peer = m._ImportedAgentPeer("default", "researcher")
     assert peer.run("hi").final == "hello from agent"
+
+
+def test_conversation_memory_records_and_replays():
+    import api.main as m
+
+    m.CONVERSATIONS.clear()
+    key = ("default", "Manager")
+    m._record_turn(key, "research php2shell", "php2shell is a PHP web shell.")
+    msgs = m._history_messages(key)
+    assert [x.role for x in msgs] == ["user", "assistant"]
+    assert "web shell" in msgs[1].content
+    # the reset endpoint clears it
+    r = client.post("/api/session/reset", json={"fte": "Manager", "task": ""}).json()
+    assert r["ok"] is True
+    assert m._history_messages(key) == []

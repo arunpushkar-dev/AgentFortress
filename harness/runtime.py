@@ -75,6 +75,7 @@ def build_agent(
     observer=None,
     session_id: str = "",
     output_channel: str = "user",
+    conversation_history: list | None = None,
 ) -> RunnableAgent:
     """Assemble a guarded ReAct agent for an FTE using its guardrail profile.
 
@@ -181,6 +182,7 @@ def build_agent(
         observer=observer,
         prompt_firewall=firewall,  # <- every model call passes through the Prompt Firewall
         output_guard=output_guard,  # <- every FINAL passes through the Output Guard before release
+        history=conversation_history,  # <- prior conversation turns so follow-ups keep context
     )
     return RunnableAgent(
         fte=fte,

@@ -42,7 +42,11 @@ def _mk(root, folder, yaml):
 
 
 def test_recon_delegates_to_scanner(tmp_path):
+    from harness.config import InteractionMatrix
+
     settings = load_settings()
+    # This test brings its own agents + matrix (independent of shipped settings).
+    settings.matrix = InteractionMatrix(allowed={"Recon": ["Scanner"], "Reporter": []})
     ftes_dir = tmp_path / "ftes"
     _mk(ftes_dir, "recon", _RECON)
     _mk(ftes_dir, "scanner", _SCANNER)

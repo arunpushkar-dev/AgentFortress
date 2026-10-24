@@ -70,8 +70,8 @@ def test_shipped_settings_load():
 
 def test_matrix_default_deny():
     s = load_settings()
-    assert s.matrix.may_call("Pentest Lead", "Recon") is True
-    assert s.matrix.may_call("Reporter", "Recon") is False  # default deny
+    assert s.matrix.may_call("Manager", "AnyAgent") is True  # Manager wildcard
+    assert s.matrix.may_call("Reporter", "Recon") is False  # default deny (no such entry)
     assert s.matrix.may_call("Ghost", "Recon") is False  # unknown caller
 
 

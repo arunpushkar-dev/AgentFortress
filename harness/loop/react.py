@@ -142,6 +142,7 @@ class ReActAgent:
         observer=None,
         prompt_firewall=None,
         output_guard=None,
+        history: list[Message] | None = None,
     ) -> None:
         self.llm = llm
         self.registry = registry
@@ -161,6 +162,9 @@ class ReActAgent:
         self.output_guard = output_guard
         system = base_system_prompt + PROTOCOL + build_tool_docs(registry, tool_grants)
         self.messages: list[Message] = [Message("system", system)]
+        # Prior conversation turns (user<->assistant) so follow-ups keep context.
+        if history:
+            self.messages.extend(history)
 
     def run(self, task: str) -> ReActResult:
         """Run to completion and return the aggregated result (built on run_iter)."""

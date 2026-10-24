@@ -712,6 +712,10 @@ def delete_fte(folder: str) -> dict:
         removed.append(f"icon assignment for '{folder}'")
     # 4) interaction-matrix references (by role)
     removed += _scrub_matrix_role(fte.role)
+    # 5) any saved conversation memory for this agent (nothing of it remains)
+    for k in [k for k in CONVERSATIONS if k[1] == fte.role]:
+        del CONVERSATIONS[k]
+        removed.append(f"conversation memory for '{fte.role}'")
 
     AuditLedger().append(
         {
@@ -1274,15 +1278,56 @@ def session_run(req: RunRequest) -> dict:
     }
 
 
+# --------------------------------------------------------------------------- #
+# Conversation memory: prior user<->assistant turns per (engagement, agent), so
+# follow-ups ("how to fix it?", "research it") keep context instead of forcing
+# the agent to ask the user to clarify every time. In-memory for the running
+# server; capped so it never grows unbounded.
+# --------------------------------------------------------------------------- #
+CONVERSATIONS: dict[tuple[str, str], list[dict]] = {}
+_CONV_MAX_TURNS = 12
+
+
+def _history_messages(key: tuple[str, str]):
+    from harness.llm.base import Message
+
+    msgs = []
+    for t in CONVERSATIONS.get(key, [])[-_CONV_MAX_TURNS:]:
+        msgs.append(Message("user", t["user"]))
+        msgs.append(Message("assistant", t["assistant"]))
+    return msgs
+
+
+def _record_turn(key: tuple[str, str], user: str, assistant: str) -> None:
+    if not assistant:
+        return
+    turns = CONVERSATIONS.setdefault(key, [])
+    turns.append({"user": user, "assistant": assistant})
+    if len(turns) > _CONV_MAX_TURNS:
+        del turns[: len(turns) - _CONV_MAX_TURNS]
+
+
+@app.post("/api/session/reset")
+def session_reset(req: RunRequest) -> dict:
+    """Clear the saved conversation history for this agent (start fresh)."""
+    CONVERSATIONS.pop((req.engagement, req.fte), None)
+    return {"ok": True}
+
+
 @app.post("/api/session/stream")
 def session_stream(req: RunRequest) -> StreamingResponse:
     """Stream the think->act->observe loop live over SSE."""
     runnable = _build_runnable(req)
+    key = getattr(runnable, "_conv_key", (req.engagement, req.fte))
 
     def gen():
+        final_content = ""
         for event in runnable.agent.run_iter(req.task):
+            if event.get("type") == "final":
+                final_content = event.get("content", "")
             payload = {k: v for k, v in event.items() if k != "record"}
             yield f"data: {json.dumps(payload)}\n\n"
+        _record_turn(key, req.task, final_content)
         yield "event: done\ndata: {}\n\n"
 
     return StreamingResponse(gen(), media_type="text/event-stream")
@@ -1404,14 +1449,26 @@ def _build_runnable(req: RunRequest):
         extra_factory=imported_factory,
     )
     roster = roster_markdown(reg.all(), imported=imported) if fte.role == MANAGER_ROLE else None
-    return build_agent(
-        fte, client, s, workspace=ws, ledger=ledger, observer=observer, broker=broker, roster=roster
+    key = (req.engagement, fte.role)
+    runnable = build_agent(
+        fte,
+        client,
+        s,
+        workspace=ws,
+        ledger=ledger,
+        observer=observer,
+        broker=broker,
+        roster=roster,
+        conversation_history=_history_messages(key),  # prior turns -> follow-ups keep context
     )
+    runnable._conv_key = key
+    return runnable
 
 
 def _run_session(req: RunRequest):
     runnable = _build_runnable(req)
     result = runnable.run(req.task)
+    _record_turn(getattr(runnable, "_conv_key", (req.engagement, req.fte)), req.task, result.final)
     return result, runnable.observer
 
 
