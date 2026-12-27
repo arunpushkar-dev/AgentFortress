@@ -7,9 +7,9 @@ this before stopping, approaching context limits, or any interruption. On the ne
 ---
 
 - **Last updated:** 2026-12-27
-- **Current stage:** Cycle 5 complete. IMP-001 ✅, IMP-002 ✅ (incl. BSL LICENSE), FIX-001 ✅, IMP-003 ✅, IMP-004 ✅, IMP-006 ✅, IMP-005 ✅. Clean checkpoint (CI confirmation of the IMP-005 commit pending).
+- **Current stage:** Cycle 6 complete. ALL HYGIENE DONE: IMP-001–007 ✅ + FIX-001 ✅ (BSL LICENSE incl.). Only the capability track (IMP-008) remains. Clean checkpoint (CI confirmation of the IMP-007 commit pending).
 - **Repo / source of truth:** https://github.com/arunpushkar-dev/AgentFortress (public, `main`)
-- **Last stable checkpoint (commit):** set by the IMP-005 fix commit below. IMP-006 CI-confirmed green (run 52148694439). IMP-005: first push (`71d4f6b`) FAILED CI — live test ran on CI's Docker (guard too weak) and failed on native-Linux proxy networking; fixed by gating behind `AGENTFORTRESS_LIVE_SANDBOX_TESTS=1`. Now: default suite skips it (offline green); opt-in run passes (6.75s on Docker Desktop).
+- **Last stable checkpoint (commit):** set by the IMP-007 commit below. IMP-005 CI-confirmed green (run 52149887077, after the opt-in-flag fix: live test skips on CI). IMP-007 validated: full suite green with AND without the OTel extra (emission test runs / skips respectively), ruff/black clean.
 
 ## Completed improvements
 - **IMP-001 — CI pipeline & Dependabot** (`57e6a81`, prereq `8a5f27a`). Validated green: run 52059285018.
@@ -18,20 +18,25 @@ this before stopping, approaching context limits, or any interruption. On the ne
 - **IMP-003 — supply-chain hardening (ASI04)**: `requirements.lock` (universal, exact-pinned, hash-verified — 53 pkgs / 1159 hashes via `uv pip compile --universal --python-version 3.11 --generate-hashes`); CI `quality` job installs with `--require-hashes`; new `supply-chain` job runs `pip-audit`; Dockerfile builds from the lock; CONTRIBUTING documents regen. Validated: clean install on fetched CPython 3.11.18 → full pytest suite green; `pip-audit` → no known vulnerabilities.
 - **IMP-004 — secret scanning in CI**: `secret-scan` job runs gitleaks v8.30.1 over full history (fail-closed, redacted), using the MIT binary (pinned + checksum-verified) not the commercial action; `.gitleaks.toml` narrow allowlist (path+regex, `condition="AND"`); CONTRIBUTING documents local scan + pre-commit hook. Validated locally via pinned Docker image: main clean (RC 0); planted secret caught (RC 1); AND-scoping confirmed.
 - **IMP-006 — tamper-evident audit ledger**: per-entry hash chain (`prev` + SHA-256 `hash`, GENESIS-anchored) in `harness/observability/audit.py`; `verify()`/`verify_records()` → `VerificationResult`; CLI `audit --verify` (exit 0/1). Detects edits/reorder/mid-deletion; tail-truncation noted as future work. Dependency-leaf preserved. 5 new offline tests; CI green (run 52148694439).
-- **IMP-005 — Docker sandbox conformance validator**: verify-first found it already implemented+wired (`DockerSandboxValidator`, egress proxy, API). Closed real gaps: corrected stale `docs/AGENT_ONBOARDING.md` (was "unsupported") and added the first LIVE, skip-guarded integration test (imported agent booted in container; proxy observed+denied an undeclared host; mismatch flagged). Live run passed 6.75s; suite stays offline (test skips w/o Docker).
+- **IMP-005 — Docker sandbox conformance validator**: verify-first found it already implemented+wired (`DockerSandboxValidator`, egress proxy, API). Closed real gaps: corrected stale `docs/AGENT_ONBOARDING.md` (was "unsupported") and added the first LIVE, opt-in integration test (`AGENTFORTRESS_LIVE_SANDBOX_TESTS=1`): imported agent booted in container; proxy observed+denied an undeclared host; mismatch flagged. CI green (run 52149887077); suite stays offline (skips without the flag).
+- **IMP-007 — optional OpenTelemetry export**: `harness/observability/otel.py` (`build_exporter` + `OtelExporter`) ships a `session` span (metrics as attributes) + child spans over OTLP/HTTP. Off by default (`OtelConfig`/`observability.otel`), no core dep (opt-in `agentfortress[otel]` extra), lazy import, graceful no-op. Wired via `SessionObserver.flush()` + API `_run_session`. 6 new tests (emission via importorskip/in-memory exporter).
 - (The LinkedIn article series under `docs/articles/` predates this protocol and is not a backlog item.)
 
 ## In-flight work
-- None. Cycle 5 closed cleanly; IMP-005 CI confirmation pending on push.
+- None. Cycle 6 closed cleanly; IMP-007 CI confirmation pending on push.
 
 ## Pending / next
-- **Next `Improve` (cycle 6) will start with:** **IMP-007 (optional OpenTelemetry
-  export)** — P3, last hygiene item. Optional OTel exporter for traces/metrics
-  **behind config, OFF by default**, no overhead/dep-bloat when disabled; must keep
-  the suite offline (no live collector in tests). Check `harness/observability/`
-  (tracing.py, observer.py, metrics) for the existing internal model to export from.
-- **Then (capability track, hygiene now complete):** **IMP-008** — ASI coverage-gap
-  research → implement the single highest-value NEW guardrail/feature.
+- **HYGIENE BACKLOG COMPLETE** (IMP-001–007). Per the user's sequencing decision,
+  the capability track now runs.
+- **Next `Improve` (cycle 7) will start with:** **IMP-008 — ASI coverage-gap research
+  → highest-value NEW guardrail/feature.** Map every existing check (engine families
+  `harness/guardrails/checks/`, Prompt Firewall `prompt/`, Output Guard `output/`) to
+  its OWASP ASI01–ASI10 (+LLM01/06/10) control; find the thin/unenforced ones; fold in
+  documented limitations; score candidates (priority/risk/offline-testability/correct
+  home generic-vs-ftes); pick the SINGLE highest-value gap and implement it to full DoD.
+  Research-first — do NOT pre-pick. Seed candidates (illustrative only): budget/runaway
+  guardrail, egress allow-listing, tool-arg injection screening, capability-drift
+  detector, human-in-the-loop approval routing.
 - **Capability track (user decision 2026-12-27):** after the hygiene backlog above
   is complete, run **IMP-008** — an ASI coverage-gap research pass that *picks* (not
   pre-picks) the highest-value **new guardrail/feature** to grow the fortress's

@@ -9,6 +9,15 @@ license = { file = "LICENSE" }
 [project.scripts]
 agentfortress = "harness.cli:app"
 
+[project.optional-dependencies]
+# Optional OpenTelemetry export, enabled via settings `observability.otel.enabled`.
+# NOT part of the core install (keeps the default dependency surface lean); opt in
+# with `pip install agentfortress[otel]`. See harness/observability/otel.py.
+otel = [
+    "opentelemetry-sdk>=1.46,<2",
+    "opentelemetry-exporter-otlp-proto-http>=1.46,<2",
+]
+
 [tool.setuptools]
 packages = ["harness"]
 

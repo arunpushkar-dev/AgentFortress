@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import json
 
+import pytest
+
 from harness.llm import Message, ScriptedLLMClient
 from harness.llm.base import LLMResponse
 from harness.observability import (
@@ -122,3 +124,75 @@ def test_verify_detects_deletion_and_reorder(tmp_path):
     result = AuditLedger(path).verify()
     assert not result.ok and result.broken_index == 1
     assert "chain link" in result.reason
+
+
+# --------------------------------------------------------------------------- #
+# optional OpenTelemetry export (IMP-007) — off by default, graceful, offline
+# --------------------------------------------------------------------------- #
+
+
+def test_otel_off_by_default():
+    from harness.config import OtelConfig
+    from harness.observability import build_exporter
+
+    cfg = OtelConfig()
+    assert cfg.enabled is False
+    assert build_exporter(cfg) is None  # disabled → nothing built, no OTel import
+
+
+def test_otel_enabled_without_endpoint_is_noop():
+    from harness.config import OtelConfig
+    from harness.observability import build_exporter
+
+    # Enabled but misconfigured (no endpoint) → degrade to no-op, never crash.
+    assert build_exporter(OtelConfig(enabled=True, endpoint="")) is None
+
+
+def test_otel_build_never_raises_when_enabled():
+    """Enabled + endpoint returns either None (packages absent) or a real exporter —
+    but NEVER raises. Robust whether or not opentelemetry is installed."""
+    from harness.config import OtelConfig
+    from harness.observability import OtelExporter, build_exporter
+
+    exp = build_exporter(OtelConfig(enabled=True, endpoint="http://localhost:4318"))
+    assert exp is None or isinstance(exp, OtelExporter)
+    if exp is not None:
+        exp.shutdown()
+
+
+def test_observer_flush_without_exporter_is_noop():
+    obs = SessionObserver()
+    obs.tracer.add_span("model_call", 0.01, model="x")
+    obs.flush()  # no exporter configured → silently does nothing
+
+
+def test_otel_export_emits_session_span_tree():
+    """With the OTel SDK present, a session exports as a `session` root span (whose
+    attributes carry the metrics summary) plus one child span per recorded step.
+    Uses an in-memory exporter — no collector/network, stays offline. Skipped when
+    the optional OTel packages are not installed."""
+    pytest.importorskip("opentelemetry.sdk")
+    from opentelemetry.sdk.trace import TracerProvider
+    from opentelemetry.sdk.trace.export import SimpleSpanProcessor
+    from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
+
+    from harness.observability import Metrics, OtelExporter, Tracer
+
+    mem = InMemorySpanExporter()
+    provider = TracerProvider()
+    provider.add_span_processor(SimpleSpanProcessor(mem))
+
+    tracer = Tracer(trace_id="deadbeef")
+    tracer.add_span("model_call", 0.02, model="gpt-4o-mini")
+    tracer.add_span("tool_call", 0.01, tool="read")
+    metrics = Metrics()
+    metrics.record_model({"prompt_tokens": 10, "completion_tokens": 3}, 0.02, "gpt-4o-mini")
+
+    OtelExporter(provider, "agentfortress").export_session(tracer.trace, metrics)
+
+    spans = {s.name: s for s in mem.get_finished_spans()}
+    assert set(spans) == {"session", "model_call", "tool_call"}
+    assert spans["session"].attributes["agentfortress.trace_id"] == "deadbeef"
+    assert spans["session"].attributes["metric.model_calls"] == 1
+    assert spans["session"].attributes["metric.tokens_in"] == 10
+    assert spans["model_call"].attributes["model"] == "gpt-4o-mini"

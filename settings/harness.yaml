@@ -109,5 +109,13 @@ loop:
   delegation_depth_max: 3    # A2A cascade cap (prevents runaway delegation loops)
 
 observability:
-  audit_ledger: ".harness/audit/ledger.jsonl"   # append-only decision ledger
+  audit_ledger: ".harness/audit/ledger.jsonl"   # append-only, hash-chained decision ledger
   trace_dir: ".harness/traces"
+  # Optional OpenTelemetry export (OFF by default; zero cost when disabled).
+  # To use: set enabled: true, give an OTLP/HTTP endpoint, and install the extra
+  # (`pip install agentfortress[otel]`). Traces + a metrics summary are shipped per session.
+  otel:
+    enabled: false
+    endpoint: ""              # e.g. "http://localhost:4318"
+    service_name: "agentfortress"
+    # headers: { authorization: "Bearer <token>" }   # for a hosted collector

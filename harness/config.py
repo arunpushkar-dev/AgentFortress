@@ -146,11 +146,30 @@ class LoopConfig(BaseModel):
     delegation_depth_max: int = Field(default=3, gt=0)
 
 
+class OtelConfig(BaseModel):
+    """Optional OpenTelemetry export. OFF by default; zero cost when disabled.
+
+    The OTel packages are an opt-in extra (`pip install agentfortress[otel]`), not a
+    core dependency — so nothing is imported or shipped unless an operator turns this
+    on AND installs the extra. See `harness/observability/otel.py`.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    enabled: bool = False
+    # OTLP/HTTP collector base endpoint, e.g. "http://localhost:4318". Required when enabled.
+    endpoint: str = ""
+    service_name: str = "agentfortress"
+    # Optional OTLP headers (e.g. auth token for a hosted collector).
+    headers: dict[str, str] = Field(default_factory=dict)
+
+
 class ObservabilityConfig(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     audit_ledger: str = ".harness/audit/ledger.jsonl"
     trace_dir: str = ".harness/traces"
+    otel: OtelConfig = Field(default_factory=OtelConfig)
 
 
 class HarnessSettings(BaseModel):

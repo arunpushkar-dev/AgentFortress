@@ -25,11 +25,14 @@ class SessionObserver:
         metrics: Metrics | None = None,
         ledger: AuditLedger | None = None,
         actor: str = "",
+        exporter: Any | None = None,
     ) -> None:
         self.tracer = tracer or Tracer()
         self.metrics = metrics or Metrics()
         self.ledger = ledger
         self.actor = actor
+        # Optional OpenTelemetry exporter (off by default). See observability/otel.py.
+        self.exporter = exporter
 
     def record_model_call(self, latency_s: float, usage: dict, model: str) -> None:
         self.metrics.record_model(usage, latency_s, model)
@@ -53,6 +56,18 @@ class SessionObserver:
 
     def summary(self) -> dict:
         return {"trace_id": self.tracer.trace.trace_id, **self.metrics.as_dict()}
+
+    def flush(self) -> None:
+        """Export this session's trace + metrics via OTel if an exporter is set.
+
+        A no-op (and never raises) when export is disabled — the common case.
+        """
+        if self.exporter is None:
+            return
+        try:
+            self.exporter.export_session(self.tracer.trace, self.metrics)
+        except Exception:  # noqa: BLE001 — telemetry export must never break a session
+            pass
 
     def _log(self, event: dict) -> None:
         if self.ledger is not None:

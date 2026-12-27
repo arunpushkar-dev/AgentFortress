@@ -15,9 +15,9 @@ version-controlled source of truth for the improvement process.
 | Metric | Count |
 |---|---|
 | Total items | 8 |
-| Done | 6 |
+| Done | 7 |
 | In progress / partial | 0 |
-| Proposed (unvalidated) | 2 |
+| Proposed (unvalidated) | 1 |
 | Unplanned defects fixed (CI-caught) | 1 |
 
 ### Sequencing decision (user, 2026-12-27)
@@ -193,12 +193,34 @@ enforcement *inside* it. Hygiene is P1/P2 and release-blocking, so it leads.
 
 ---
 
-### IMP-007 — OpenTelemetry export for observability — **P3** — `proposed`
-- **Gap:** Metrics/traces exist internally; no standard export path for enterprise monitoring stacks.
-- **Proposed:** Optional OTel exporter for traces/metrics behind config (off by default).
-- **Justification:** Operational efficiency/observability for enterprise deployment (PROTOCOL §2).
-- **Acceptance criteria:** When enabled, traces/metrics reach an OTel collector; disabled by default; no overhead when off.
-- **Dependencies:** none. **Risks:** keep optional to avoid dependency bloat.
+### IMP-007 — OpenTelemetry export for observability — **P3** — `done` ✅
+- **Gap:** Metrics/traces existed internally (`tracing.py`, `metrics.py`) with no standard export path for enterprise monitoring stacks.
+- **Delivered:**
+  - **`harness/observability/otel.py`** — `build_exporter(config)` + `OtelExporter`.
+    A session exports as one root `session` span whose attributes are the metrics
+    summary (`metric.*`), with a child span per recorded step, over OTLP/HTTP — so
+    traces **and** metrics reach the collector via one simple path.
+  - **Off by default, zero cost when off.** New `OtelConfig` (`observability.otel`,
+    `enabled: false`) in `config.py` + documented block in `settings/harness.yaml`.
+    `build_exporter` returns `None` unless enabled — nothing is imported on the hot path.
+  - **No core dependency.** OTel packages are an opt-in extra
+    (`pip install agentfortress[otel]`, declared in `pyproject.toml`), lazily
+    imported; missing packages or endpoint → logged warning + no-op, never a crash.
+  - **Wired:** `SessionObserver` gained an optional `exporter` + `flush()`; the API
+    builds a process-cached exporter and flushes each session (`_run_session`).
+- **Research refs:** OTel OTLP/HTTP exporter + TracerProvider/BatchSpanProcessor;
+  Python optional-extras pattern; LLM10 observability.
+- **Acceptance criteria:** ✅ when enabled, traces/metrics reach an OTLP collector;
+  ✅ disabled by default; ✅ no overhead/import when off; ✅ suite stays offline.
+- **Validation evidence:** 6 new tests — off-by-default, no-endpoint no-op,
+  never-raises-when-enabled, flush-no-op, + an `importorskip` emission test that
+  (with the SDK installed locally) verified a real `session` span tree with
+  `metric.model_calls`/`metric.tokens_in` attributes via an in-memory exporter
+  (no network). Full suite green both with the extra installed (emission runs) and
+  without (emission skips); ruff/black clean.
+- **Dependencies:** none. **Risks/limitations:** kept optional to avoid dep bloat;
+  metrics are exported as root-span attributes (not OTel metric instruments) — a
+  deliberate single-path simplification, sufficient for monitoring.
 
 ---
 

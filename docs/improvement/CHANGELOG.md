@@ -7,6 +7,11 @@ this project is pre-1.0 and versioning is not yet tagged.
 ## [Unreleased]
 
 ### Added
+- **IMP-007 — optional OpenTelemetry export (LLM10).** `harness/observability/otel.py`
+  ships a session's trace (+ a metrics summary as root-span attributes) to an OTLP/HTTP
+  collector. **Off by default, zero cost when off, no core dependency** — enable via
+  `observability.otel` and `pip install agentfortress[otel]`. Lazily imported; missing
+  packages/endpoint degrade to a no-op. Wired through `SessionObserver.flush()` + the API.
 - **IMP-005 — Docker sandbox conformance validator (verify-first).** The
   Docker-gated `DockerSandboxValidator` (sealed read-only source, `cap_drop=ALL`,
   no-new-privileges, no Docker socket, resource limits, `EgressLogProxy` logs+denies)

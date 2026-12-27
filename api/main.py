@@ -1427,7 +1427,7 @@ def _build_runnable(req: RunRequest):
     ws = ENGAGEMENTS_DIR / req.engagement
     ws.mkdir(parents=True, exist_ok=True)
     ledger = _AL()
-    observer = SessionObserver(ledger=ledger, actor=fte.role)
+    observer = SessionObserver(ledger=ledger, actor=fte.role, exporter=_otel_exporter())
 
     # Every session gets a broker so an agent can activate peers (the Manager
     # especially). The Manager also receives the live team roster in its context.
@@ -1480,10 +1480,31 @@ def _build_runnable(req: RunRequest):
     return runnable
 
 
+_OTEL_EXPORTER: object | None = None
+_OTEL_BUILT = False
+
+
+def _otel_exporter():
+    """Process-wide OTel exporter (built once from config), or None when disabled.
+
+    Off by default and lazily constructed, so there is no cost — and no OTel import —
+    unless an operator enabled it in settings and installed the extra.
+    """
+    global _OTEL_EXPORTER, _OTEL_BUILT
+    if not _OTEL_BUILT:
+        from harness.observability import build_exporter
+
+        _OTEL_EXPORTER = build_exporter(_settings().harness.observability.otel)
+        _OTEL_BUILT = True
+    return _OTEL_EXPORTER
+
+
 def _run_session(req: RunRequest):
     runnable = _build_runnable(req)
     result = runnable.run(req.task)
     _record_turn(getattr(runnable, "_conv_key", (req.engagement, req.fte)), req.task, result.final)
+    if runnable.observer is not None:
+        runnable.observer.flush()  # ship trace/metrics to OTel if enabled (else no-op)
     return result, runnable.observer
 
 
