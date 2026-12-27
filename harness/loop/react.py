@@ -43,6 +43,8 @@ def _is_deferral(text: str) -> bool:
     if not t or len(t) > 500 or "ACTION" in t:
         return False
     return bool(_DEFERRAL_RE.search(t))
+
+
 # observation_filter(text) -> sanitised text (untrusted tool output; ASI01/LLM01)
 ObservationFilter = Callable[[str], str]
 
