@@ -13,6 +13,10 @@ this project is pre-1.0 and versioning is not yet tagged.
   SHA-pinned actions, least-privilege `contents: read` token, concurrency cancel.
   Added `.github/dependabot.yml` (github-actions + pip). Validated green:
   run 52059285018. (`57e6a81`)
+- **IMP-002 (partial) — governance docs.** `SECURITY.md` (responsible disclosure
+  via GitHub private vulnerability reporting, now enabled on the repo) and
+  `CONTRIBUTING.md` (setup, CI gates, architecture rules). `LICENSE` pending the
+  maintainer's choice.
 - Autonomous Continuous & Recursive Improvement Protocol and its persistent state
   (`docs/improvement/`: `PROTOCOL.md`, `BACKLOG.md`, `STATE.md`, `CHANGELOG.md`).
 - LinkedIn article series with infographics (`docs/articles/`: governance intro,

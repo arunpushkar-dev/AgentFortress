@@ -1,0 +1,74 @@
+# Contributing to AgentFortress
+
+Thanks for your interest. AgentFortress is a generic, self-hosted agentic harness
+("the fortress") in which portable specialist agents run under code-enforced
+guardrails. Please read this before opening a PR — a few architectural rules are
+non-negotiable and are enforced by tests.
+
+## Setup
+
+Python 3.11+.
+
+```bash
+pip install -r requirements.txt
+pip install -e .          # editable install exposes the `agentfortress` CLI
+```
+
+## Quality gates (run before every PR)
+
+These are exactly what CI enforces (`.github/workflows/ci.yml`) on push/PR to
+`main`, across Python 3.11 and 3.12:
+
+```bash
+python -m pytest -q          # full suite — offline, no network/keys/Docker
+python -m ruff check .       # lint (authoritative)
+python -m black --check .    # format (line length 100); run `python -m black .` to fix
+```
+
+A PR must be green on all three. Run a single file or test with
+`python -m pytest tests/test_guardrails.py -q` or `… ::test_name -q`.
+
+## Non-negotiable architecture rules
+
+1. **Keep the fortress generic.** `harness/` must never contain tenant/domain
+   logic. Pentest-specific (or any tenant) logic belongs in `ftes/`.
+2. **Agents are portable.** An FTE is one self-contained folder (`agent.yaml` +
+   `system_prompt.md` + optional `tools/`, `knowledge/`). Adding one must require
+   **zero** changes to `harness/`. Copy `ftes/_template/` to start; roles must be
+   unique across the registry.
+3. **Least agency.** An FTE's `tools.allow` must be a subset of its guardrail
+   profile's `tools.allow` (tested in `tests/test_pentest_crew.py`).
+4. **Security is enforced in code, not prompts.** Deny-list beats allow-list;
+   fail closed on any ambiguity or error; every decision is audit-logged. Do not
+   weaken a control to simplify an implementation.
+5. **Everything stays offline-testable.** Tests, `agentfortress demo`, and all
+   CI paths use `ScriptedLLMClient` (deterministic fake model) and
+   `LocalSandboxRunner` (subprocess, not Docker). Never require a live backend,
+   network, keys, or Docker in a test.
+
+## Adding enforcement or an agent
+
+- **A new guardrail check:** add a module under `harness/guardrails/checks/` that
+  abstains (returns `None`) on action kinds it doesn't own, then append it to
+  `DEFAULT_CHECKS` in `harness/guardrails/engine.py`. Nothing else changes.
+- **A prompt/output control:** add a check under `harness/guardrails/prompt/`
+  (or `.../output/`) and register it in the relevant `ALL_CHECKS` / `STEPS`.
+- **An FTE:** copy `ftes/_template/`; validate with `agentfortress fte validate`.
+
+See `CLAUDE.md` and `docs/` (`SECURITY.md`, `PROMPT_GUARDRAILS.md`,
+`OUTPUT_GUARDRAILS.md`, `AGENT_ONBOARDING.md`) for the full architecture.
+
+## Commits & PRs
+
+- Make focused commits with clear messages; keep unrelated changes separate.
+- Update docs when behaviour, config, or architecture changes (don't document
+  proposed features as done).
+- The repo normalizes line endings to LF via `.gitattributes` (ignore CRLF
+  warnings on Windows).
+- After the server-side Python changes, restart uvicorn (started without
+  `--reload`) to avoid running stale code.
+- Never commit secrets (`.env`, `credentials.json`, `token.json` are gitignored).
+
+## Reporting security issues
+
+Do **not** open a public issue for vulnerabilities — see [`SECURITY.md`](SECURITY.md).

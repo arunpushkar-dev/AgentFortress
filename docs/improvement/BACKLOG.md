@@ -16,8 +16,8 @@ version-controlled source of truth for the improvement process.
 |---|---|
 | Total items | 7 |
 | Done | 1 |
-| In progress | 0 |
-| Proposed (unvalidated) | 6 |
+| In progress / partial | 1 |
+| Proposed (unvalidated) | 5 |
 
 ---
 
@@ -32,12 +32,23 @@ version-controlled source of truth for the improvement process.
 - **Commits:** `8a5f27a` (prereq: black-fix react.py), `57e6a81` (CI + Dependabot).
 - **Dependencies:** none. **Risks/limitations:** actionlint not run (YAML + structure validated manually; live run is the proof). SHA pins require Dependabot (configured) to stay current.
 
-### IMP-002 — Public-repo governance: LICENSE · SECURITY.md · CONTRIBUTING.md — **P1** — `proposed`
-- **Gap:** Public repo has no `LICENSE` (default = all rights reserved → legally unusable by others), no responsible-disclosure policy, no contribution guide.
-- **Proposed:** Add an OSS LICENSE (choice to confirm with the user — see STATE open question), a `SECURITY.md` vulnerability-disclosure policy (private reporting channel), and `CONTRIBUTING.md` (setup, test/lint commands, FTE-authoring rules).
-- **Justification:** Adoption blocker + responsible disclosure for a security product (PROTOCOL §2, §13).
-- **Acceptance criteria:** Files present and accurate; SECURITY.md names a reporting channel; CONTRIBUTING reflects actual commands; license choice confirmed.
-- **Dependencies:** License selection (needs user decision). **Risks:** license choice is hard to reverse once third parties rely on it → confirm before committing.
+### IMP-002 — Public-repo governance: LICENSE · SECURITY.md · CONTRIBUTING.md — **P1** — `in-progress` (2/3 done; LICENSE blocked)
+- **Gap:** Public repo had no `LICENSE` (default = all rights reserved → legally unusable), no responsible-disclosure policy, no contribution guide.
+- **Delivered:**
+  - ✅ `SECURITY.md` — responsible-disclosure policy. **Enabled GitHub private
+    vulnerability reporting** on the repo (API `PUT …/private-vulnerability-reporting`
+    → `enabled: true`) so the "Report a vulnerability" channel the policy cites is
+    real. No private contact details committed to the public repo.
+  - ✅ `CONTRIBUTING.md` — setup, the exact CI quality gates, and the non-negotiable
+    architecture rules (generic harness, portable FTEs, least agency, code-enforced
+    security, offline-testable). Commands verified against the repo.
+  - ⛔ `LICENSE` — **blocked on the user's license choice** (Apache-2.0 recommended).
+    Hard to reverse once third parties rely on it, so not committed without a decision.
+- **Acceptance criteria:** ✅ SECURITY/CONTRIBUTING present, accurate, reporting
+  channel real; ⛔ license pending.
+- **Commits:** (this cycle) SECURITY.md + CONTRIBUTING.md.
+- **Dependencies:** LICENSE selection (user decision). **Risks:** none for the
+  delivered docs.
 
 ### IMP-003 — Supply-chain hardening: lock + audit dependencies (ASI04) — **P1** — `proposed`
 - **Gap:** `requirements.txt` uses version *ranges* (`>=,<`), not exact pins or hashes; no automated vulnerability scanning. The file itself cites ASI04 (supply chain) as the concern.
