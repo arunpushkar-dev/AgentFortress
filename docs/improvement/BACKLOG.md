@@ -15,9 +15,9 @@ version-controlled source of truth for the improvement process.
 | Metric | Count |
 |---|---|
 | Total items | 8 |
-| Done | 4 |
+| Done | 5 |
 | In progress / partial | 0 |
-| Proposed (unvalidated) | 4 |
+| Proposed (unvalidated) | 3 |
 | Unplanned defects fixed (CI-caught) | 1 |
 
 ### Sequencing decision (user, 2026-12-27)
@@ -113,12 +113,38 @@ enforcement *inside* it. Hygiene is P1/P2 and release-blocking, so it leads.
 - **Acceptance criteria:** Live validator runs an imported agent in an isolated container with egress control; offline default unchanged; tests remain offline.
 - **Dependencies:** Docker available in the target env. **Risks:** must never run imported code outside the sandbox → fail closed.
 
-### IMP-006 — Tamper-evident audit ledger (hash chaining) — **P2** — `proposed` *(verify current impl first)*
-- **Gap:** The audit ledger is append-only, but needs confirmation of tamper-evidence (per-entry hash chaining) for enterprise auditability. **To be verified against `harness/observability/audit.py` during research.**
-- **Proposed:** If absent, add a hash chain (each entry commits to the previous) + a `verify` command; if present, document and test it.
-- **Justification:** Accountability/auditability (PROTOCOL §16); supports ASI10/non-repudiation.
-- **Acceptance criteria:** Any post-hoc edit/reorder of the ledger is detectable; `audit verify` passes on an intact ledger and fails on a mutated one.
-- **Dependencies:** none. **Risks:** must stay append-only and offline-testable.
+### IMP-006 — Tamper-evident audit ledger (hash chaining) — **P2** — `done` ✅
+- **Verified first (as planned):** `harness/observability/audit.py` was append-only
+  JSONL with **no** hash chaining — the docstring *claimed* tamper-evidence but
+  nothing enforced it. So this was real work, not just docs.
+- **Delivered:**
+  - **Per-entry hash chain.** Every record now carries `prev` (predecessor's hash,
+    anchored at a fixed `GENESIS`) and `hash` (SHA-256 over the record's canonical,
+    key-sorted content excluding `hash` itself). Writes stay O(1) via an in-memory
+    `_last_hash` (lazily seeded from the file tail); single-writer-per-path, the
+    existing fortress convention.
+  - **`verify()` + `verify_records()`** returning a `VerificationResult`
+    (`ok`, `count`, `broken_index`, `reason`) — detects content edits (hash
+    mismatch) and reorder/insertion/mid-stream deletion (broken `prev` link).
+  - **CLI:** `agentfortress audit --verify` (`-V`) → prints `OK`/`TAMPERED` and
+    exits 0/1 (ASCII-safe output; no reliance on a UTF-8 console).
+  - Module stays a **dependency leaf** (no `config` import) — cycle boundary intact.
+  - Honest limitation documented: a bare chain can't detect *tail truncation*
+    (needs an external/signed head anchor — future work); mid-history tampering,
+    the common case, is caught.
+- **Research refs:** tamper-evident log / hash-chain pattern (each entry commits to
+  the previous); ASI10 non-repudiation.
+- **Acceptance criteria:** ✅ post-hoc edit/reorder/deletion detectable; ✅ `--verify`
+  passes on an intact ledger, fails (exit 1) on a mutated one; ✅ stays append-only
+  and fully offline-tested.
+- **Validation evidence:** 5 new offline tests in `tests/test_observability.py`
+  (chain continuity, intact verify, empty-valid, content-tamper → index 1, middle
+  deletion → broken link); **full suite green** (286 tests); ruff/black clean;
+  manual CLI check: intact → `OK` exit 0, flipped `allow`→`deny` → `TAMPERED` at
+  record #1 exit 1.
+- **Dependencies:** none. **Risks/limitations:** tail-truncation not detectable
+  without an external anchor (documented); chain continuity assumes one writer per
+  ledger path (the existing convention).
 
 ---
 

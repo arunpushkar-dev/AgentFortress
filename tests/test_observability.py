@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import json
+
 from harness.llm import Message, ScriptedLLMClient
 from harness.llm.base import LLMResponse
 from harness.observability import (
@@ -12,7 +14,7 @@ from harness.observability import (
     default_cases,
     run_evals,
 )
-from harness.observability.audit import AuditLedger
+from harness.observability.audit import GENESIS, AuditLedger, verify_records
 
 
 def test_metrics_accumulate_and_cost():
@@ -62,3 +64,61 @@ def test_scripted_still_works_through_observer(tmp_path):
     wrapped = ObservedLLM(ScriptedLLMClient(replies=["ok"]), obs)
     assert wrapped.chat([Message("user", "x")]).content == "ok"
     assert obs.summary()["model_calls"] == 1
+
+
+# --------------------------------------------------------------------------- #
+# tamper-evidence: hash-chained audit ledger (IMP-006)
+# --------------------------------------------------------------------------- #
+
+
+def test_ledger_chain_links_each_record(tmp_path):
+    led = AuditLedger(tmp_path / "l.jsonl")
+    r0 = led.append({"type": "guardrail_decision", "n": 0})
+    r1 = led.append({"type": "guardrail_decision", "n": 1})
+    r2 = led.append({"type": "guardrail_decision", "n": 2})
+    # first record anchors at genesis; each subsequent prev == predecessor hash
+    assert r0["prev"] == GENESIS
+    assert r1["prev"] == r0["hash"]
+    assert r2["prev"] == r1["hash"]
+    # every record carries a 64-hex-char sha256 digest
+    assert all(len(r["hash"]) == 64 for r in (r0, r1, r2))
+
+
+def test_verify_passes_on_intact_ledger(tmp_path):
+    led = AuditLedger(tmp_path / "l.jsonl")
+    for i in range(5):
+        led.append({"type": "model_call", "i": i})
+    result = led.verify()
+    assert result.ok and bool(result) and result.count == 5
+    assert result.broken_index is None
+
+
+def test_verify_detects_empty_as_valid(tmp_path):
+    assert AuditLedger(tmp_path / "missing.jsonl").verify().ok
+    assert verify_records([]).ok
+
+
+def test_verify_detects_content_tampering(tmp_path):
+    path = tmp_path / "l.jsonl"
+    led = AuditLedger(path)
+    for i in range(4):
+        led.append({"type": "guardrail_decision", "effect": "allow", "i": i})
+    # Attacker flips a past decision allow -> deny, re-writing the line in place.
+    records = led.read()
+    records[1]["effect"] = "deny"
+    path.write_text("\n".join(json.dumps(r) for r in records) + "\n", encoding="utf-8")
+    result = AuditLedger(path).verify()
+    assert not result.ok and result.broken_index == 1
+    assert "hash mismatch" in result.reason
+
+
+def test_verify_detects_deletion_and_reorder(tmp_path):
+    path = tmp_path / "l.jsonl"
+    led = AuditLedger(path)
+    kept = [led.append({"type": "a2a_delegation", "i": i}) for i in range(4)]
+    # Drop a middle record entirely (indices 0,2,3 remain) -> chain link breaks.
+    survivors = [kept[0], kept[2], kept[3]]
+    path.write_text("\n".join(json.dumps(r) for r in survivors) + "\n", encoding="utf-8")
+    result = AuditLedger(path).verify()
+    assert not result.ok and result.broken_index == 1
+    assert "chain link" in result.reason

@@ -286,12 +286,31 @@ def chat(
 
 @app.command()
 def audit(
-    limit: int = typer.Option(20, "--limit", "-n", help="Show the most recent N events.")
+    limit: int = typer.Option(20, "--limit", "-n", help="Show the most recent N events."),
+    verify: bool = typer.Option(
+        False, "--verify", "-V", help="Verify the ledger's hash chain is intact, then exit."
+    ),
 ) -> None:
-    """View the tail of the append-only audit ledger."""
+    """View the tail of the append-only audit ledger (or verify its integrity)."""
     from harness.observability.audit import AuditLedger
 
-    events = AuditLedger().read(limit=limit)
+    ledger = AuditLedger()
+
+    if verify:
+        result = ledger.verify()
+        if result.ok:
+            console.print(
+                f"[green]OK[/green] Audit ledger intact - {result.count} record(s), "
+                "hash chain verified."
+            )
+            raise typer.Exit(0)
+        console.print(
+            f"[red]TAMPERED[/red] Audit ledger broken at record #{result.broken_index}: "
+            f"{result.reason} ({result.count} record(s) read)."
+        )
+        raise typer.Exit(1)
+
+    events = ledger.read(limit=limit)
     if not events:
         console.print("[yellow]The audit ledger is empty.[/yellow]")
         return

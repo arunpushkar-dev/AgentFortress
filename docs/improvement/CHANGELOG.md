@@ -7,6 +7,12 @@ this project is pre-1.0 and versioning is not yet tagged.
 ## [Unreleased]
 
 ### Added
+- **IMP-006 — tamper-evident audit ledger (ASI10).** Every ledger record is now
+  hash-chained (`prev` + SHA-256 `hash`), so any post-hoc edit, reorder, or
+  mid-history deletion is detectable. New `AuditLedger.verify()` / `verify_records()`
+  and `agentfortress audit --verify` (exit 0 intact / 1 tampered). Append-only and
+  fully offline; the module stays a dependency leaf. (Tail-truncation needs an
+  external anchor — noted as future work.)
 - **IMP-004 — secret scanning in CI.** New `secret-scan` job runs **gitleaks
   v8.30.1** over the full git history on every push/PR, fail-closed and redacted.
   Uses the MIT-licensed binary (version-pinned + SHA-256-verified), not the
