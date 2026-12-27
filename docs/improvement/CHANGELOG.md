@@ -7,10 +7,17 @@ this project is pre-1.0 and versioning is not yet tagged.
 ## [Unreleased]
 
 ### Added
+- **IMP-001 — CI pipeline & Dependabot.** GitHub Actions workflow
+  (`.github/workflows/ci.yml`) enforcing `ruff`, `black --check`, and the offline
+  `pytest` suite on push/PR to `main` (py3.11 & py3.12). Security-hardened:
+  SHA-pinned actions, least-privilege `contents: read` token, concurrency cancel.
+  Added `.github/dependabot.yml` (github-actions + pip). Validated green:
+  run 52059285018. (`57e6a81`)
 - Autonomous Continuous & Recursive Improvement Protocol and its persistent state
   (`docs/improvement/`: `PROTOCOL.md`, `BACKLOG.md`, `STATE.md`, `CHANGELOG.md`).
 - LinkedIn article series with infographics (`docs/articles/`: governance intro,
   guardrail engine, prompt firewall).
 
-_No backlog improvements completed yet. The first `Improve` cycle will populate
-this changelog with verified, validated changes._
+### Fixed
+- Black formatting of `harness/loop/react.py` (pre-existing; left `main` red under
+  `black --check`). No logic change. (`8a5f27a`)

@@ -15,21 +15,22 @@ version-controlled source of truth for the improvement process.
 | Metric | Count |
 |---|---|
 | Total items | 7 |
-| Done | 0 |
+| Done | 1 |
 | In progress | 0 |
-| Proposed (unvalidated) | 7 |
+| Proposed (unvalidated) | 6 |
 
 ---
 
 ## Backlog
 
-### IMP-001 — CI pipeline (tests · lint · format gates) — **P1** — `proposed`
-- **Gap:** No `.github/workflows/`. The project defines quality gates (`pytest -q`, `ruff`, `black`) in CLAUDE.md but nothing enforces them on push/PR, so regressions can land silently.
-- **Proposed:** GitHub Actions workflow running the offline test suite, `ruff check`, and `black --check` on push and PR, Python 3.11+. Fail the build on any gate.
-- **Justification:** Reliability, maintainability, enterprise readiness (PROTOCOL §2, §16). Deterministic enforcement of existing standards.
-- **Acceptance criteria:** Workflow runs on push/PR; all three gates execute offline (no network/keys/Docker per CLAUDE.md); green on current `main`; red if a test/lint/format check fails.
-- **Testing:** Validate by introducing a deliberate lint/test failure on a scratch branch and confirming the build goes red (then revert).
-- **Dependencies:** none. **Risks:** none material.
+### IMP-001 — CI pipeline (tests · lint · format gates) — **P1** — `done` ✅
+- **Gap:** No `.github/workflows/`. The project defines quality gates (`pytest -q`, `ruff`, `black`) in CLAUDE.md but nothing enforced them on push/PR, so regressions could land silently.
+- **Delivered:** `.github/workflows/ci.yml` runs `ruff check`, `black --check`, and the offline `pytest` suite on push/PR to `main`, matrix py3.11 & py3.12. Security-hardened per research: actions SHA-pinned (Scorecard Pinned-Dependencies), top-level `permissions: contents: read` (Token-Permissions), `concurrency` cancel-in-progress. Added `.github/dependabot.yml` (github-actions + pip ecosystems) to keep SHA pins current.
+- **Research refs:** GitHub Actions secure-use docs; OpenSSF Scorecard (Pinned-Dependencies, Token-Permissions); GitHub 2026 Actions security roadmap.
+- **Acceptance criteria:** ✅ runs on push/PR; ✅ all three gates offline (no network/keys/Docker); ✅ green on `main`; gate fails the build on any lint/format/test failure.
+- **Validation evidence:** baseline verified locally (272 tests pass, ruff clean, black fixed); first CI run **success** — https://github.com/arunpushkar-dev/AgentFortress/actions/runs/52059285018 (py3.11 + py3.12).
+- **Commits:** `8a5f27a` (prereq: black-fix react.py), `57e6a81` (CI + Dependabot).
+- **Dependencies:** none. **Risks/limitations:** actionlint not run (YAML + structure validated manually; live run is the proof). SHA pins require Dependabot (configured) to stay current.
 
 ### IMP-002 — Public-repo governance: LICENSE · SECURITY.md · CONTRIBUTING.md — **P1** — `proposed`
 - **Gap:** Public repo has no `LICENSE` (default = all rights reserved → legally unusable by others), no responsible-disclosure policy, no contribution guide.

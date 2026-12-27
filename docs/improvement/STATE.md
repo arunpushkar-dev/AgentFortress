@@ -7,25 +7,21 @@ this before stopping, approaching context limits, or any interruption. On the ne
 ---
 
 - **Last updated:** 2026-12-27
-- **Current stage:** Protocol installed; provisional backlog seeded from repo inspection. **No improvement cycle has run yet.**
+- **Current stage:** Cycle 1 in progress. IMP-001 (CI) complete & validated. Proceeding to IMP-002 (governance docs).
 - **Repo / source of truth:** https://github.com/arunpushkar-dev/AgentFortress (public, `main`)
-- **Last stable checkpoint (commit):** to be set by the commit that adds these files.
+- **Last stable checkpoint (commit):** `57e6a81` (CI + Dependabot; CI green).
 
 ## Completed improvements
-- None yet. (The LinkedIn article series under `docs/articles/` predates this protocol and is not an improvement-backlog item.)
+- **IMP-001 — CI pipeline & Dependabot** (`57e6a81`, prereq `8a5f27a`). Validated green: run 52059285018 (py3.11 + 3.12). See BACKLOG.
+- (The LinkedIn article series under `docs/articles/` predates this protocol and is not a backlog item.)
 
 ## In-flight work
-- None.
+- **IMP-002 (partial)** — adding `SECURITY.md` + `CONTRIBUTING.md` (unblocked). The `LICENSE` sub-item is **blocked on the user's license choice** (see Open questions).
 
 ## Pending / next
-- **Next planned activity (on `Improve`):** Execute PROTOCOL §14 steps 1–8:
-  1. Recover state (this file + `BACKLOG.md`).
-  2. Present status.
-  3. (No pending implementation to finish.)
-  4. Research-validate the P1 items (IMP-001 CI, IMP-002 governance, IMP-003 supply-chain) against current best practice; reprioritize.
-  5. Implement the highest-priority eligible item — current provisional pick: **IMP-001 (CI pipeline)**, as it has no external dependencies and immediately enforces existing quality gates (lowest risk, enables IMP-003/IMP-004).
-  6–7. Verify, document, commit & push.
-  8. Continue to the next item.
+- **Immediate (this cycle):** finish IMP-002 unblocked part — `SECURITY.md` (GitHub private vulnerability reporting) + `CONTRIBUTING.md`.
+- **Next item (cycle 2 or when unblocked):** **IMP-003 (supply-chain hash-lock)** — P1, unblocked but higher-risk (can break installs; needs a clean-install validation and network for `pip-compile --generate-hashes`), so it gets its own careful cycle rather than being rushed after IMP-002.
+- **Blocked:** **IMP-002 LICENSE** — awaiting the user's license choice (Apache-2.0 recommended). This is the one genuine external dependency; everything else is actionable.
 
 ## Key decisions / notes
 - The offline guarantee is a hard constraint (CLAUDE.md): tests, `demo`, and CI-relevant paths must stay offline (ScriptedLLMClient + LocalSandboxRunner); never require live backends or Docker in a test.
