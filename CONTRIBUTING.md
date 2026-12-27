@@ -43,6 +43,14 @@ python -m black --check .    # format (line length 100); run `python -m black .`
 A PR must be green on all three. Run a single file or test with
 `python -m pytest tests/test_guardrails.py -q` or `… ::test_name -q`.
 
+**Optional live tests.** A few integration tests exercise the Docker sandbox and
+are **off by default** (CI and the normal suite stay offline). Opt in locally with
+a running Docker daemon that supports host-gateway networking (Docker Desktop):
+
+```bash
+AGENTFORTRESS_LIVE_SANDBOX_TESTS=1 python -m pytest tests/test_onboarding.py -q
+```
+
 ## Secret scanning
 
 CI runs [gitleaks](https://github.com/gitleaks/gitleaks) over the **full git

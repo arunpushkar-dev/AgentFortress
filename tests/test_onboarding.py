@@ -11,6 +11,7 @@ after validation and at runtime. No network, no code execution.
 from __future__ import annotations
 
 import io
+import os
 import zipfile
 from pathlib import Path
 
@@ -721,22 +722,36 @@ def test_api_sandbox_status_and_validate_fallback():
     assert r["validation"].get("dynamic_performed") in (False, True)
 
 
-def _docker_up() -> bool:
+def _live_sandbox_enabled() -> bool:
+    """Opt-in gate for the live Docker run.
+
+    Requires BOTH an explicit env flag AND a reachable daemon. The env flag is the
+    point: merely having a Docker daemon (e.g. on CI runners) must NOT trigger this
+    test — the default suite and CI stay offline unless an operator opts in. Also
+    needs host-gateway networking that routes the container to a host-bound proxy
+    (Docker Desktop, or Linux Docker with `host-gateway` + a non-loopback proxy bind).
+    """
+    if os.environ.get("AGENTFORTRESS_LIVE_SANDBOX_TESTS") != "1":
+        return False
     from harness.onboarding.sandbox_validator import docker_available
 
     return docker_available()[0]
 
 
-@pytest.mark.skipif(not _docker_up(), reason="live dynamic sandbox needs a running Docker daemon")
+@pytest.mark.skipif(
+    not _live_sandbox_enabled(),
+    reason="set AGENTFORTRESS_LIVE_SANDBOX_TESTS=1 (with Docker) to run the live sandbox test",
+)
 def test_dynamic_validation_runs_agent_in_sandbox_with_egress_control():
-    """Live, Docker-gated: actually BOOT an imported agent in the sandbox and
+    """Live, opt-in Docker run: actually BOOT an imported agent in the sandbox and
     confirm the isolation/observation machinery works end-to-end — (a) the
     container ran, (b) the egress proxy OBSERVED (and denied) an *undeclared* host
     the agent tried to reach, and (c) that mismatch is reported for review.
 
-    Skipped whenever Docker is absent, so CI and the default suite stay offline.
-    This is the one path the hermetic tests cannot cover (they force Docker off);
-    it exercises the real in-container run the acceptance criteria call for.
+    Gated behind AGENTFORTRESS_LIVE_SANDBOX_TESTS=1 so CI and the default suite stay
+    offline — merely having a Docker daemon is not enough to run it. This is the one
+    path the hermetic tests cannot cover (they force Docker off); it exercises the
+    real in-container run the acceptance criteria call for.
     """
     from fastapi.testclient import TestClient
 

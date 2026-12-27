@@ -126,8 +126,14 @@ enforcement *inside* it. Hygiene is P1/P2 and release-blocking, so it leads.
     name. Added a `skipif(not docker_available)` test that imports a synthetic agent
     (which reaches a **runtime-constructed, therefore undeclared** host), runs dynamic
     validation, and asserts the container ran, the egress proxy observed + denied the
-    undeclared host, and `behaviour_mismatch` was reported. Skipped with no Docker →
-    CI/suite stay offline.
+    undeclared host, and `behaviour_mismatch` was reported. **Opt-in** via
+    `AGENTFORTRESS_LIVE_SANDBOX_TESTS=1` → CI/suite stay offline.
+    - *CI-caught correction:* a first pass gated only on `docker_available()`, but
+      `docker` is in the lock and CI runners have a daemon, so the live test RAN on
+      CI (and failed — native-Linux `host-gateway` didn't reach the host-bound egress
+      proxy, unlike Docker Desktop). Fixed by requiring the explicit env flag (merely
+      having a daemon is not enough), matching the hermetic tests' offline-by-default
+      stance. Documented in CONTRIBUTING.
 - **Justification:** Strengthens isolation guarantees (PROTOCOL §16; least privilege,
   trust boundaries); makes the docs trustworthy; proves the live path works.
 - **Acceptance criteria:** ✅ live validator runs an imported agent in an isolated
