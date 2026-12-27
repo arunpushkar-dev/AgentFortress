@@ -15,9 +15,10 @@ version-controlled source of truth for the improvement process.
 | Metric | Count |
 |---|---|
 | Total items | 7 |
-| Done | 1 |
-| In progress / partial | 1 |
+| Done | 2 |
+| In progress / partial | 0 |
 | Proposed (unvalidated) | 5 |
+| Unplanned defects fixed (CI-caught) | 1 |
 
 ---
 
@@ -32,7 +33,7 @@ version-controlled source of truth for the improvement process.
 - **Commits:** `8a5f27a` (prereq: black-fix react.py), `57e6a81` (CI + Dependabot).
 - **Dependencies:** none. **Risks/limitations:** actionlint not run (YAML + structure validated manually; live run is the proof). SHA pins require Dependabot (configured) to stay current.
 
-### IMP-002 — Public-repo governance: LICENSE · SECURITY.md · CONTRIBUTING.md — **P1** — `in-progress` (2/3 done; LICENSE blocked)
+### IMP-002 — Public-repo governance: LICENSE · SECURITY.md · CONTRIBUTING.md — **P1** — `done` ✅
 - **Gap:** Public repo had no `LICENSE` (default = all rights reserved → legally unusable), no responsible-disclosure policy, no contribution guide.
 - **Delivered:**
   - ✅ `SECURITY.md` — responsible-disclosure policy. **Enabled GitHub private
@@ -42,13 +43,16 @@ version-controlled source of truth for the improvement process.
   - ✅ `CONTRIBUTING.md` — setup, the exact CI quality gates, and the non-negotiable
     architecture rules (generic harness, portable FTEs, least agency, code-enforced
     security, offline-testable). Commands verified against the repo.
-  - ⛔ `LICENSE` — **blocked on the user's license choice** (Apache-2.0 recommended).
-    Hard to reverse once third parties rely on it, so not committed without a decision.
-- **Acceptance criteria:** ✅ SECURITY/CONTRIBUTING present, accurate, reporting
-  channel real; ⛔ license pending.
-- **Commits:** (this cycle) SECURITY.md + CONTRIBUTING.md.
-- **Dependencies:** LICENSE selection (user decision). **Risks:** none for the
-  delivered docs.
+  - ✅ `LICENSE` — **Business Source License 1.1** (user chose source-available).
+    Licensor `arunpushkar-dev`; **Additional Use Grant: anti-competition** (production
+    use allowed except offering a competing hosted/managed service); **Change Date
+    2030-12-27 → Apache-2.0**. Added `license = {file="LICENSE"}` to `pyproject.toml`
+    and a License section to `README.md`. Editable install re-verified.
+- **Acceptance criteria:** ✅ all three files present, accurate; reporting channel
+  real (private reporting enabled); license chosen & applied consistently.
+- **Commits:** SECURITY.md + CONTRIBUTING.md (`13a63a4`); LICENSE + pyproject + README (this commit).
+- **Open parameter:** Licensor is the GitHub handle `arunpushkar-dev`; swap for a
+  legal name/entity if desired (one-line edit).
 
 ### IMP-003 — Supply-chain hardening: lock + audit dependencies (ASI04) — **P1** — `proposed`
 - **Gap:** `requirements.txt` uses version *ranges* (`>=,<`), not exact pins or hashes; no automated vulnerability scanning. The file itself cites ASI04 (supply chain) as the concern.
@@ -77,6 +81,19 @@ version-controlled source of truth for the improvement process.
 - **Justification:** Accountability/auditability (PROTOCOL §16); supports ASI10/non-repudiation.
 - **Acceptance criteria:** Any post-hoc edit/reorder of the ledger is detectable; `audit verify` passes on an intact ledger and fails on a mutated one.
 - **Dependencies:** none. **Risks:** must stay append-only and offline-testable.
+
+---
+
+## Unplanned defects fixed (surfaced during the cycle)
+
+### FIX-001 — Missing runtime dependency `python-multipart` — `done` ✅
+- **Found by:** IMP-001 CI, on its 2nd run (non-deterministic: present via transitive/cache on run 1, absent on run 2) — `tests/test_api.py` failed at collection with `RuntimeError: Form data requires "python-multipart"`.
+- **Root cause:** `api/main.py` uses FastAPI `File`/`Form`/`UploadFile` (`/api/agents/import`) but `python-multipart` was never declared in `requirements.txt`.
+- **Fix:** add `python-multipart>=0.0.18,<0.1` (floor clears a known DoS advisory). (`e1f9368`)
+- **Validation:** local suite green; CI green on py3.11 & 3.12 — run 52061507949.
+- **Note:** concrete evidence of IMP-001's value *and* of why IMP-003 (hash-locked deps) matters — undeclared/transitive deps cause non-deterministic builds.
+
+---
 
 ### IMP-007 — OpenTelemetry export for observability — **P3** — `proposed`
 - **Gap:** Metrics/traces exist internally; no standard export path for enterprise monitoring stacks.

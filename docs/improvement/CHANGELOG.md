@@ -13,15 +13,19 @@ this project is pre-1.0 and versioning is not yet tagged.
   SHA-pinned actions, least-privilege `contents: read` token, concurrency cancel.
   Added `.github/dependabot.yml` (github-actions + pip). Validated green:
   run 52059285018. (`57e6a81`)
-- **IMP-002 (partial) — governance docs.** `SECURITY.md` (responsible disclosure
-  via GitHub private vulnerability reporting, now enabled on the repo) and
-  `CONTRIBUTING.md` (setup, CI gates, architecture rules). `LICENSE` pending the
-  maintainer's choice.
+- **IMP-002 — governance.** `SECURITY.md` (responsible disclosure via GitHub
+  private vulnerability reporting, enabled on the repo), `CONTRIBUTING.md` (setup,
+  CI gates, architecture rules), and **`LICENSE` — Business Source License 1.1**
+  (anti-competition Additional Use Grant; Change Date 2030-12-27 → Apache-2.0).
+  `pyproject.toml` + `README.md` updated to reference it.
 - Autonomous Continuous & Recursive Improvement Protocol and its persistent state
   (`docs/improvement/`: `PROTOCOL.md`, `BACKLOG.md`, `STATE.md`, `CHANGELOG.md`).
 - LinkedIn article series with infographics (`docs/articles/`: governance intro,
   guardrail engine, prompt firewall).
 
 ### Fixed
+- **FIX-001:** declare `python-multipart` (>=0.0.18) — a real runtime dependency of
+  the FastAPI upload endpoint that was undeclared, causing non-deterministic CI
+  failures (caught by IMP-001). (`e1f9368`)
 - Black formatting of `harness/loop/react.py` (pre-existing; left `main` red under
   `black --check`). No logic change. (`8a5f27a`)

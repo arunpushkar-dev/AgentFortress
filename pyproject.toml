@@ -4,6 +4,7 @@ version = "0.0.0"
 description = "A generic, self-hosted, Docker-based agentic harness (the fortress) in which portable specialist agents (AI FTEs) run safely."
 requires-python = ">=3.11"
 readme = "README.md"
+license = { file = "LICENSE" }
 
 [project.scripts]
 agentfortress = "harness.cli:app"

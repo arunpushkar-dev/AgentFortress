@@ -147,3 +147,14 @@ python -m ruff check .       # lint
 python -m black .            # format
 python docs/infographics/_generate.py   # regenerate infographics
 ```
+
+See [`CONTRIBUTING.md`](CONTRIBUTING.md) for the quality gates and architecture
+rules, and [`SECURITY.md`](SECURITY.md) to report a vulnerability.
+
+## License
+
+AgentFortress is **source-available** under the **Business Source License 1.1**
+([`LICENSE`](LICENSE)) — you may read, modify, and self-host it, and make
+production use **except** offering it to third parties as a hosted/managed service
+that competes with the Licensor. Each version converts to **Apache-2.0** on its
+Change Date (**2030-12-27**). For other arrangements, contact the Licensor.

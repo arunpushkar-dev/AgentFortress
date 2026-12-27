@@ -7,17 +7,18 @@ this before stopping, approaching context limits, or any interruption. On the ne
 ---
 
 - **Last updated:** 2026-12-27
-- **Current stage:** Cycle 1 complete. IMP-001 done; IMP-002 docs done (LICENSE blocked). Clean checkpoint.
+- **Current stage:** Cycle 1 complete. IMP-001 ✅, IMP-002 ✅ (incl. BSL LICENSE), FIX-001 ✅. Clean, fully-green checkpoint.
 - **Repo / source of truth:** https://github.com/arunpushkar-dev/AgentFortress (public, `main`)
-- **Last stable checkpoint (commit):** set by the IMP-002 docs commit below (CI green).
+- **Last stable checkpoint (commit):** set by the LICENSE/IMP-002-close commit below (CI validated green beforehand on `e1f9368`).
 
 ## Completed improvements
-- **IMP-001 — CI pipeline & Dependabot** (`57e6a81`, prereq `8a5f27a`). Validated green: run 52059285018 (py3.11 + 3.12).
-- **IMP-002 (2/3) — governance docs**: `SECURITY.md` + `CONTRIBUTING.md`; GitHub private vulnerability reporting enabled. `LICENSE` remains blocked.
+- **IMP-001 — CI pipeline & Dependabot** (`57e6a81`, prereq `8a5f27a`). Validated green: run 52059285018.
+- **FIX-001 — declare `python-multipart`** (`e1f9368`). CI-caught undeclared runtime dep. Validated green: run 52061507949.
+- **IMP-002 — governance**: `SECURITY.md` + `CONTRIBUTING.md` (`13a63a4`) + **BSL 1.1 `LICENSE`** (anti-competition grant, → Apache-2.0 on 2030-12-27) + pyproject/README (this commit). GitHub private vulnerability reporting enabled.
 - (The LinkedIn article series under `docs/articles/` predates this protocol and is not a backlog item.)
 
 ## In-flight work
-- None. IMP-002's only remaining piece (`LICENSE`) is blocked on the user's choice.
+- None. Cycle 1 closed cleanly.
 
 ## Pending / next
 - **Next `Improve` (cycle 2) will start with:** **IMP-003 (supply-chain hash-lock)** —
