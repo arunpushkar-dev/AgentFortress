@@ -7,9 +7,9 @@ this before stopping, approaching context limits, or any interruption. On the ne
 ---
 
 - **Last updated:** 2026-12-27
-- **Current stage:** Cycle 7 complete. **ENTIRE BACKLOG DONE: IMP-001–008 ✅ + FIX-001 ✅.** Hygiene + capability track both complete. Clean checkpoint (CI confirmation of the IMP-008 commit pending).
+- **Current stage:** Cycle 7 complete. **ENTIRE BACKLOG DONE: IMP-001–008 ✅ + FIX-001 ✅.** Hygiene + capability track both complete. Clean, fully-green checkpoint.
 - **Repo / source of truth:** https://github.com/arunpushkar-dev/AgentFortress (public, `main`)
-- **Last stable checkpoint (commit):** set by the IMP-008 commit below. IMP-007 CI-confirmed green (run 52150903711). IMP-008 validated: full suite green (291 tests), ruff/black clean tree-wide; new budget tests pass.
+- **Last stable checkpoint (commit):** `a772354` (IMP-008). CI-confirmed **green** — run 52152025718: quality 3.11/3.12 ✅, pip-audit ✅, gitleaks ✅. IMP-007 also green (run 52150903711).
 
 ## Completed improvements
 - **IMP-001 — CI pipeline & Dependabot** (`57e6a81`, prereq `8a5f27a`). Validated green: run 52059285018.
@@ -24,7 +24,7 @@ this before stopping, approaching context limits, or any interruption. On the ne
 - (The LinkedIn article series under `docs/articles/` predates this protocol and is not a backlog item.)
 
 ## In-flight work
-- None. Cycle 7 closed cleanly; IMP-008 CI confirmation pending on push.
+- None. Cycle 7 closed cleanly; IMP-008 CI-confirmed green.
 
 ## Pending / next
 - **BACKLOG EXHAUSTED.** All 8 planned items (IMP-001–008) + FIX-001 are done and
