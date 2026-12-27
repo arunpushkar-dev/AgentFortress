@@ -25,6 +25,7 @@ token.json
 Thumbs.db
 .idea/
 .vscode/
+~$*          # MS Office lock/owner temp files
 
 # Web build artifacts
 web/node_modules/
