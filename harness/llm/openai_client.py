@@ -63,7 +63,18 @@ class OpenAICompatibleClient:
         try:
             completion = client.chat.completions.create(**payload)
         except Exception as exc:  # noqa: BLE001 - surface any SDK/transport error uniformly
-            raise LLMError(f"Completion failed on '{self.backend.label}': {exc}") from exc
+            # Newer OpenAI models (gpt-5*, o-series) reject 'max_tokens' and require
+            # 'max_completion_tokens'. Retry transparently rather than failing.
+            msg = str(exc)
+            if "max_completion_tokens" in msg and "max_tokens" in payload:
+                retry = dict(payload)
+                retry["max_completion_tokens"] = retry.pop("max_tokens")
+                try:
+                    completion = client.chat.completions.create(**retry)
+                except Exception as exc2:  # noqa: BLE001
+                    raise LLMError(f"Completion failed on '{self.backend.label}': {exc2}") from exc2
+            else:
+                raise LLMError(f"Completion failed on '{self.backend.label}': {exc}") from exc
 
         choice = completion.choices[0]
         content = choice.message.content or ""

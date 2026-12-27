@@ -6,8 +6,36 @@ from harness.config import load_settings
 from harness.fte import FTERegistry
 from harness.fte.manager import MANAGER_ROLE, roster_markdown
 from harness.llm import ScriptedLLMClient
+from harness.loop.react import _is_deferral
 from harness.observability.audit import AuditLedger
 from harness.runtime import build_agent, build_broker
+
+
+def test_is_deferral_detects_promises_not_answers():
+    assert _is_deferral("I will research this topic. Let's begin.")
+    assert _is_deferral("Let me gather the information. Please hold on.")
+    assert not _is_deferral("CVE-2026-109618 is a PHP RCE; mitigation: upgrade.")
+    # a step that already acts (has an ACTION) is never a deferral
+    assert not _is_deferral('ACTION: {"tool": "delegate", "args": {}}')
+
+
+def test_loop_re_prompts_a_deferral_final(tmp_path):
+    """A bare 'I'll do it later' final is NOT accepted: the loop nudges the model
+    to act, and the real answer from the retry is what's returned."""
+    settings = load_settings()
+    reg = FTERegistry.discover(settings)
+    ws = tmp_path / "ws"
+    ws.mkdir()
+    llm = ScriptedLLMClient(
+        replies=[
+            "FINAL: I will research this topic now. Let's begin.",  # deferral -> nudged
+            "FINAL: Here is the completed research with the actual findings.",  # real answer
+        ]
+    )
+    ra = build_agent(reg.by_role("Manager"), llm, settings, workspace=ws)
+    res = ra.run("research something")
+    assert "actual findings" in res.final
+    assert "Let's begin" not in res.final  # the deferral was rejected, not returned
 
 
 def test_manager_always_present_and_first():

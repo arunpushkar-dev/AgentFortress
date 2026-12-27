@@ -966,14 +966,17 @@ def _friendly_llm_error(exc: Exception, context: str = "chat") -> str:
             and ("not found" in low or "not exist" in low or "invalid" in low or "no such" in low)
         )
     )
+    _model_hint = (
+        "this model id can’t be used for chat here — it may be listed but not "
+        "chat-capable, deprecated, or not enabled for your key. Pick a standard chat "
+        "model (e.g. gpt-4o-mini, gpt-5-mini, gpt-5-chat-latest) and click Test connection."
+    )
     if model_bad:
-        return "that model id was not found at this provider — pick one from ‘Fetch available models’ (ids are often vendor-prefixed, e.g. z-ai/glm-4.6)"
+        return _model_hint
     if "404" in msg or "not found" in low:
         if context == "models":
             return "this provider does not expose a model list at that endpoint — type the model name instead"
-        return (
-            "that model id was not found at this provider — pick one from ‘Fetch available models’"
-        )
+        return _model_hint
     return msg.split("\n")[0][:160]
 
 
@@ -1506,6 +1509,41 @@ def _require_agent(tenant_id: str, agent_id: str) -> dict:
     return rec
 
 
+# --------------------------------------------------------------------------- #
+# Per-agent host port: every imported agent gets its OWN port so that, when run
+# in Docker, it is reachable on a port distinct from every other agent. Ports are
+# auto-assigned from a range, persisted on the record, editable, and validated to
+# be unique (a conflicting choice is rejected until the operator picks a free one).
+# --------------------------------------------------------------------------- #
+_AGENT_PORT_RANGE = (8100, 8199)
+
+
+def _assigned_ports(tenant_id: str, exclude: str | None = None) -> dict[int, str]:
+    """{port: agent_id} across all imported agents (optionally excluding one)."""
+    out: dict[int, str] = {}
+    for rec in _controller().registry.list_for_tenant(tenant_id):
+        if rec["agent_id"] == exclude:
+            continue
+        p = rec.get("port")
+        if isinstance(p, int):
+            out[p] = rec["agent_id"]
+    return out
+
+
+def _ensure_agent_port(tenant_id: str, rec: dict) -> int:
+    """Assign a unique free port to this agent if it has none (persisted)."""
+    if isinstance(rec.get("port"), int):
+        return rec["port"]
+    used = set(_assigned_ports(tenant_id, exclude=rec["agent_id"]))
+    lo, hi = _AGENT_PORT_RANGE
+    for p in range(lo, hi + 1):
+        if p not in used:
+            rec["port"] = p
+            _controller().registry.save_dict(rec)
+            return p
+    raise HTTPException(status_code=409, detail="no free port available in range")
+
+
 def _summary(rec: dict) -> dict:
     a = rec.get("analysis", {})
     return {
@@ -1521,6 +1559,8 @@ def _summary(rec: dict) -> dict:
         "capabilities": len(a.get("capabilities", [])),
         "icon": rec.get("icon"),
         "icon_url": (f"/icons/{rec['icon']}" if rec.get("icon") else None),
+        "port": rec.get("port"),
+        "model_configured": bool(rec.get("model_config")),
     }
 
 
@@ -1602,11 +1642,17 @@ async def import_agent(
     except (ImportError_, _ob_paths.UnsafeIdentifierError, ArchiveSecurityError) as exc:
         # friendly 400 — never leak a stack trace for a bad/malicious upload
         raise HTTPException(status_code=400, detail=str(exc)) from exc
+    # Assign this agent its own unique host port up front.
+    port = None
+    rec = _controller().registry.load(tenant, txn.agent_id)
+    if rec is not None:
+        port = _ensure_agent_port(tenant, rec)
     return {
         "import_id": txn.import_id,
         "agent_id": txn.agent_id,
         "tenant_id": tenant,
         "status": str(txn.status),
+        "port": port,
     }
 
 
@@ -1890,6 +1936,46 @@ def test_agent_model(agent_id: str, tenant_id: str | None = None) -> dict:
         return {"ok": True, "model": mc["model"], "sample": (resp.content or "")[:120]}
     except Exception as exc:  # noqa: BLE001
         return {"ok": False, "error": _friendly_llm_error(exc)}
+
+
+@app.get("/api/agents/{agent_id}/port")
+def get_agent_port(agent_id: str, tenant_id: str | None = None) -> dict:
+    """This agent's host port (auto-assigned if unset) + which ports are taken."""
+    tenant = _tenant(tenant_id)
+    rec = _require_agent(tenant, agent_id)
+    port = _ensure_agent_port(tenant, rec)
+    return {
+        "agent_id": agent_id,
+        "port": port,
+        "range": list(_AGENT_PORT_RANGE),
+        "used": _assigned_ports(tenant, exclude=agent_id),  # {port: agent_id}
+    }
+
+
+class PortRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    port: int
+
+
+@app.put("/api/agents/{agent_id}/port")
+def set_agent_port(agent_id: str, req: PortRequest, tenant_id: str | None = None) -> dict:
+    """Change this agent's host port. Rejected (with a reason) if out of range or
+    already used by another agent — the caller must pick a free one."""
+    tenant = _tenant(tenant_id)
+    rec = _require_agent(tenant, agent_id)
+    lo, hi = _AGENT_PORT_RANGE
+    if not (lo <= req.port <= hi):
+        return {"ok": False, "error": f"Port must be between {lo} and {hi}."}
+    used = _assigned_ports(tenant, exclude=agent_id)
+    if req.port in used:
+        return {
+            "ok": False,
+            "error": f"Port {req.port} is already used by '{used[req.port]}'. "
+            f"Choose a different, non-conflicting port.",
+        }
+    rec["port"] = req.port
+    _controller().registry.save_dict(rec)
+    return {"ok": True, "port": req.port}
 
 
 @app.get("/api/agents/{agent_id}/integrity")

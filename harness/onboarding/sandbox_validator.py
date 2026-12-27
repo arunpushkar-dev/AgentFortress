@@ -365,6 +365,9 @@ def run_agent(tenant_id: str, agent_id: str, message: str = "", *, timeout: int 
     if rec is None:
         return {"ok": False, "error": "agent not found"}
     a = rec.get("analysis", {})
+    # Each agent runs on its OWN host port (assigned/managed by the API), so it is
+    # reachable on a port distinct from every other agent.
+    port = rec.get("port") if isinstance(rec.get("port"), int) else None
     original = paths.original_dir(tenant_id, agent_id)
     workspace = paths.workspace_dir(tenant_id, agent_id)
     workspace.mkdir(parents=True, exist_ok=True)
@@ -372,8 +375,13 @@ def run_agent(tenant_id: str, agent_id: str, message: str = "", *, timeout: int 
         import docker  # noqa: F401 — imported so docker.errors is available below
 
         tag = _ensure_image(tenant_id, agent_id, rec)
+        prompt_based = docker_gen.is_prompt_based(a)
+        # Prompt agents run a bounded web-tool loop (several model calls + fetches),
+        # so give them more wall-clock time than a one-shot executable run.
+        if prompt_based:
+            timeout = max(timeout, 300)
         client = _docker_client(timeout=timeout + 90)
-        if docker_gen.is_prompt_based(a):
+        if prompt_based:
             cfg = _resolve_model(rec)
             if cfg is None:
                 return {
@@ -394,10 +402,15 @@ def run_agent(tenant_id: str, agent_id: str, message: str = "", *, timeout: int 
             if ca:
                 vols[ca] = {"bind": "/tmp/af-ca.pem", "mode": "ro"}
                 env["AF_CA_BUNDLE"] = "/tmp/af-ca.pem"
+            if port:
+                env["PORT"] = str(port)  # agents that serve read PORT
             container = client.containers.run(
                 tag,
                 environment=env,
                 volumes=vols,
+                # Publish the agent's own port so a serving agent is reachable there,
+                # distinct from every other agent.
+                ports={f"{port}/tcp": port} if port else None,
                 network_disabled=False,  # a prompt agent must reach its model endpoint
                 cap_drop=["ALL"],
                 security_opt=["no-new-privileges"],

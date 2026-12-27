@@ -51,3 +51,33 @@ def test_ollama_is_keyless():
     client = build_client(harness, "ollama")
     assert client.backend.requires_key is False
     assert client.model == "llama3.1:8b"
+
+
+def test_openai_client_retries_with_max_completion_tokens():
+    """gpt-5*/o-series reject 'max_tokens' and need 'max_completion_tokens'; the
+    client must retry transparently instead of surfacing a 400."""
+    import types
+
+    from harness.config import load_settings
+    from harness.llm.base import Message
+    from harness.llm.openai_client import OpenAICompatibleClient
+
+    be = load_settings().harness.backend("openai")
+    c = OpenAICompatibleClient(be, "gpt-5-mini")
+    seen: list[set] = []
+
+    class _Comp:
+        def create(self, **kw):
+            seen.append(set(kw))
+            if "max_tokens" in kw:
+                raise RuntimeError(
+                    "Unsupported parameter: 'max_tokens' is not supported with this "
+                    "model. Use 'max_completion_tokens' instead."
+                )
+            msg = types.SimpleNamespace(content="ok")
+            return types.SimpleNamespace(choices=[types.SimpleNamespace(message=msg)], usage=None)
+
+    c._client = types.SimpleNamespace(chat=types.SimpleNamespace(completions=_Comp()))
+    r = c.chat([Message("user", "hi")])
+    assert r.content == "ok"
+    assert any("max_completion_tokens" in s for s in seen)  # it retried

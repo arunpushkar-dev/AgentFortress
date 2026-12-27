@@ -13,6 +13,7 @@ guardrail engine so a denied tool never executes and is audit-logged.
 from __future__ import annotations
 
 import json
+import re
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Any
@@ -24,6 +25,24 @@ from harness.tools.registry import ToolRegistry
 
 # gate(tool_name, args) -> (allowed, reason)
 Gate = Callable[[str, dict[str, Any]], tuple[bool, str]]
+
+# A bare "I'll do it later / let's begin" final from a weak model is a non-answer:
+# the loop has no "later". Detect it (short, promise-shaped, no action taken) and
+# re-prompt the model to act. Bounded by _MAX_NUDGES so it can never loop forever.
+_MAX_NUDGES = 2
+_DEFERRAL_RE = re.compile(
+    r"\b(i\s?will|i'?ll|i am going to|i'?m going to|let me|let'?s\s+(begin|start|get started|do|"
+    r"proceed)|hold on|one moment|please wait|stand by|give me a moment|working on it|"
+    r"i'?ll now|i will now)\b",
+    re.I,
+)
+
+
+def _is_deferral(text: str) -> bool:
+    t = (text or "").strip()
+    if not t or len(t) > 500 or "ACTION" in t:
+        return False
+    return bool(_DEFERRAL_RE.search(t))
 # observation_filter(text) -> sanitised text (untrusted tool output; ASI01/LLM01)
 ObservationFilter = Callable[[str], str]
 
@@ -192,6 +211,8 @@ class ReActAgent:
         self.messages.append(Message("user", task))
         evidence: list[str] = []  # tool observations available as evidence for the output guard
         provenance: set[str] = set()
+        tools_used = 0  # whether the agent has actually done anything this turn
+        nudges = 0  # anti-deferral re-prompts given (bounded)
 
         for step in range(1, self.step_budget + 1):
             # Fortress Prompt Firewall: evaluate the prompt BEFORE every model call.
@@ -212,10 +233,27 @@ class ReActAgent:
             action, final = parse_step(response.content)
 
             if final is not None:
+                # Anti-deferral: a weak model sometimes ends the turn with a bare
+                # promise ("I'll research this… let's begin") having done nothing.
+                # There is no "later" — re-prompt it to act now, instead of
+                # finalising a non-answer. Bounded so it can never loop forever.
+                if tools_used == 0 and nudges < _MAX_NUDGES and _is_deferral(final):
+                    nudges += 1
+                    self.messages.append(
+                        Message(
+                            "user",
+                            "You cannot defer or continue later — this is your ONLY turn. "
+                            "Do the work NOW in this reply: if a specialist agent fits the "
+                            "task, call it with an ACTION delegate; otherwise produce the "
+                            "complete answer yourself. Do not reply with a promise to do it.",
+                        )
+                    )
+                    continue
                 yield self._finalize(final, step, "final", evidence, provenance)
                 return
 
             assert action is not None
+            tools_used += 1  # the agent is acting, not just promising
             name = str(action.get("tool"))
             args = action.get("args") or {}
             if not isinstance(args, dict):

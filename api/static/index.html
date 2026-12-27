@@ -101,6 +101,12 @@
   .msg.ask .bubble{background:var(--brandGradSoft);border-color:#dde6f6}
   .msg .bubble .meta{font-size:11px;color:var(--muted);margin-top:5px}
   /* in-bubble markdown tables */
+  /* in-bubble markdown blocks (readable long agent output) */
+  .bubble p{margin:0 0 8px} .bubble p:last-child{margin-bottom:0}
+  .bubble .mdh{font-weight:800;color:#3a4256;margin:10px 0 5px;font-size:13.5px}
+  .bubble .mdh:first-child{margin-top:0}
+  .bubble ul.mdl,.bubble ol.mdl{margin:4px 0 9px;padding-left:22px}
+  .bubble ul.mdl li,.bubble ol.mdl li{margin:3px 0;line-height:1.5}
   .bubble table.chatt{border-collapse:collapse;margin:6px 0 2px;font-size:12px;width:100%}
   .bubble table.chatt th,.bubble table.chatt td{border:1px solid var(--line);padding:4px 8px;text-align:left;word-break:normal;overflow-wrap:break-word}
   .bubble table.chatt th{background:var(--brandGradSoft);font-weight:700}
@@ -230,10 +236,11 @@ function dismissable(m){
 
 const FORTRESS=[
   ['Import Agent','📥'],['Fortress Model','🧠'],['Prompt Security','🧱'],['Output Security','📤'],['Guardrails','🛡'],['Interaction Matrix','🔗'],['Scope','🎯'],
-  ['Audit','📜'],['Evals','🧪'],['Import','📦'],
+  ['Audit','📜'],['Evals','🧪'],
 ];
 let AGENTS=[], ICONS=[], sel=null, view='agent', threads={};
 let IMPORTED=[], pendingImport=null;   // onboarded (imported) agents + a pending review target
+let importedChatId=null; const importedThreads={};   // in-panel chat for imported agents
 
 function avatar(a,cls=''){
   if(a && a.icon_url) return `<img class="avatar ${cls}" src="${a.icon_url}" alt=""/>`;
@@ -286,15 +293,17 @@ function renderSide(){
       const ava = a.icon_url
         ? `<img src="${esc(a.icon_url)}" style="width:34px;height:34px;flex:0 0 34px;border-radius:50%;object-fit:cover" alt=""/>`
         : `<div style="width:34px;height:34px;flex:0 0 34px;display:flex;align-items:center;justify-content:center;font-size:19px;background:var(--brandGradSoft);border-radius:9px">📦</div>`;
-      const active=(a.status||'').toUpperCase()==='READY';
-      const dot=statusDot(active,active?'Active · approved & ready to run':`Inactive · ${a.status||'not running'}`);
-      const row=el(`<div class="agent">
+      const ready=!!a.model_configured;   // green = a model is configured (it can run)
+      const why = ready ? 'Ready — model configured (click to chat / run)'
+                        : 'No model configured — right-click → Configure model';
+      const dot=statusDot(ready,why);
+      const row=el(`<div class="agent ${view==='importedChat'&&importedChatId===a.agent_id?'sel':''}">
         ${ava}
         <div class="meta">
           <div class="name"><span class="nm">${dot}${esc(a.agent_id)}</span> <span class="time rk ${esc(a.risk||'STANDARD')}" style="padding:1px 7px">${esc(a.risk||'-')}</span></div>
           <div class="desc">${esc(a.framework||a.runtime||'agent')}</div>
         </div></div>`);
-      row.onclick=()=>{ pendingImport=a.agent_id; view='Import Agent'; renderSide(); renderMain(); };
+      row.onclick=()=>openImportedChat(a);   // click → chat in the right panel
       row.oncontextmenu=(e)=>{e.preventDefault();openImportedMenu(e,a);};
       list.appendChild(row);
     });
@@ -323,6 +332,7 @@ function renderMain(){
   main.appendChild(rightNav());              // fortress nav lives on the RIGHT panel now
   const content=el('<div class="content"></div>');
   main.appendChild(content);
+  if(view==='importedChat'){ renderImportedChatPanel(content); return; }
   if(view!=='agent'){ content.appendChild(fortressView(view)); return; }
   renderAgent(content);
 }
@@ -416,33 +426,46 @@ function stripProtocol(s){
 }
 // Minimal, safe markdown -> HTML (bold/italic/code/headers/lists/pipe-tables).
 function mdSplitRow(line){ return line.replace(/^\s*\|/,'').replace(/\|\s*$/,'').split('|').map(s=>s.trim()); }
-function mdTables(t){
-  const lines=t.split('\n'), out=[]; let i=0;
-  const sep=/^\s*\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)*\|?\s*$/;
-  while(i<lines.length){
-    if(lines[i].indexOf('|')>=0 && i+1<lines.length && sep.test(lines[i+1])){
-      const head=mdSplitRow(lines[i]); i+=2; const rows=[];
-      while(i<lines.length && lines[i].indexOf('|')>=0 && lines[i].trim()){ rows.push(mdSplitRow(lines[i])); i++; }
-      let tb='<table class="chatt"><thead><tr>'+head.map(h=>`<th>${h}</th>`).join('')+'</tr></thead><tbody>';
-      rows.forEach(r=>{ tb+='<tr>'+head.map((_,j)=>`<td>${r[j]!=null?r[j]:''}</td>`).join('')+'</tr>'; });
-      out.push(tb+'</tbody></table>');
-    } else { out.push(lines[i]); i++; }
-  }
-  return out.join('\n');
-}
+// Block-level markdown -> HTML: headings, bullet & numbered lists, tables,
+// paragraphs, with inline bold/italic/code. Keeps long agent output scannable.
 function md(s){
   if(s==null) return '';
   const raw=String(s);
   try{
-    let t=raw.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
-    t=t.replace(/`([^`]+)`/g,'<code>$1</code>');
-    t=t.replace(/\*\*([^*]+)\*\*/g,'<b>$1</b>');
-    t=t.replace(/(^|[^*])\*([^*\n]+)\*(?!\*)/g,'$1<em>$2</em>');
-    t=t.replace(/^\s{0,3}#{1,6}\s*(.+?)\s*$/gm,'<b>$1</b>');
-    t=mdTables(t);
-    t=t.replace(/^\s*[-•]\s+(.+)$/gm,'• $1');
-    t=t.replace(/\n/g,'<br>');
-    return t.replace(/<br>\s*(<table)/g,'$1').replace(/(<\/table>)\s*<br>/g,'$1');
+    const esc2=x=>x.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+    const inline=x=>esc2(x)
+      .replace(/`([^`]+)`/g,'<code>$1</code>')
+      .replace(/\*\*([^*]+)\*\*/g,'<b>$1</b>')
+      .replace(/(^|[^*])\*([^*\n]+)\*(?!\*)/g,'$1<em>$2</em>');
+    const lines=raw.split('\n'), out=[]; let i=0;
+    const sep=/^\s*\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)*\|?\s*$/;
+    const isBullet=l=>/^\s*[-*•]\s+/.test(l);
+    const isNum=l=>/^\s*\d+[.)]\s+/.test(l);
+    const isHdr=l=>/^\s{0,3}#{1,6}\s+/.test(l);
+    const isTable=k=>lines[k].indexOf('|')>=0 && k+1<lines.length && sep.test(lines[k+1]);
+    while(i<lines.length){
+      const l=lines[i];
+      if(isTable(i)){
+        const head=mdSplitRow(l); i+=2; const rows=[];
+        while(i<lines.length && lines[i].indexOf('|')>=0 && lines[i].trim()){ rows.push(mdSplitRow(lines[i])); i++; }
+        let tb='<table class="chatt"><thead><tr>'+head.map(h=>`<th>${inline(h)}</th>`).join('')+'</tr></thead><tbody>';
+        rows.forEach(r=>{ tb+='<tr>'+head.map((_,j)=>`<td>${inline(r[j]||'')}</td>`).join('')+'</tr>'; });
+        out.push(tb+'</tbody></table>'); continue;
+      }
+      const h=l.match(/^\s{0,3}#{1,6}\s*(.+?)\s*$/);
+      if(h){ out.push(`<div class="mdh">${inline(h[1])}</div>`); i++; continue; }
+      if(isBullet(l)){ const it=[];
+        while(i<lines.length && isBullet(lines[i])){ it.push(inline(lines[i].replace(/^\s*[-*•]\s+/,''))); i++; }
+        out.push('<ul class="mdl">'+it.map(x=>`<li>${x}</li>`).join('')+'</ul>'); continue; }
+      if(isNum(l)){ const it=[];
+        while(i<lines.length && isNum(lines[i])){ it.push(inline(lines[i].replace(/^\s*\d+[.)]\s+/,''))); i++; }
+        out.push('<ol class="mdl">'+it.map(x=>`<li>${x}</li>`).join('')+'</ol>'); continue; }
+      if(!l.trim()){ i++; continue; }
+      const para=[];
+      while(i<lines.length && lines[i].trim() && !isBullet(lines[i]) && !isNum(lines[i]) && !isHdr(lines[i]) && !isTable(i)){ para.push(lines[i]); i++; }
+      out.push('<p>'+para.map(inline).join('<br>')+'</p>');
+    }
+    return out.join('');
   }catch(_){ return esc(raw).replace(/\n/g,'<br>'); }
 }
 // A left-side (agent) chat row: avatar + name header + bubble.
@@ -646,7 +669,7 @@ async function renderModelConfig(o){
   const cfg=await api(o.base);
   const cat=cfg.catalog||[]; const cur=cfg.current||{};
   const curName = cfg.configured ? cur.backend : '';
-  const opts = cat.map(b=>`<option value="${esc(b.name)}" ${curName===b.name?'selected':''}>${esc(b.label)} — ${esc(b.default_model)}</option>`).join('')
+  const opts = cat.map(b=>`<option value="${esc(b.name)}" ${curName===b.name?'selected':''}>${esc(b.label)}</option>`).join('')
     + `<option value="custom" ${curName==='custom'?'selected':''}>Custom (any OpenAI-compatible endpoint)…</option>`;
   const modal=el(`<div class="modal"><div class="box">
     <button class="close">Close</button>
@@ -691,6 +714,7 @@ async function renderModelConfig(o){
         hint=modal.querySelector('#modelHint');
   const byName=Object.fromEntries(cat.map(b=>[b.name,b]));
   let allModels=[];            // the pickable list (provider suggestions, then live-fetched)
+  let fetched=false;           // true once the provider's live model list was fetched
 
   // --- searchable model picker: browse all on focus, type to filter --------- #
   function renderPanel(showAll){
@@ -713,14 +737,18 @@ async function renderModelConfig(o){
     customBox.hidden = v!=='custom';
     const b=byName[v];
     panel.hidden=true;
+    // Changing the provider invalidates any model id — clear it so the user picks
+    // one for THIS provider (via Fetch available models). No model is auto-filled.
+    if(reset) modelIn.value='';
     if(b){
-      if(reset) modelIn.value=b.default_model; else if(!modelIn.value) modelIn.value=b.default_model;
       setModels(b.models||[]);                        // provider's static suggestions, searchable
       keyStatus.innerHTML = b.requires_key
         ? (b.key_present?`✓ key present (<code>${esc(b.api_key_env)}</code>) — leave blank to keep it`:`⚠ needs a <code>${esc(b.api_key_env)}</code> key — paste it below`)
         : '✓ keyless provider (no API key needed)';
       keyIn.disabled = !b.requires_key;
-      hint.textContent = (b.models||[]).length ? 'Click the field to browse suggestions, or Fetch the live list.' : '';
+      hint.textContent = b.requires_key
+        ? 'Enter the API key, then Fetch available models and pick one.'
+        : 'Fetch available models and pick one (or type an id).';
     } else {  // custom
       setModels([]); keyStatus.textContent='Enter your provider’s OpenAI-compatible endpoint, model, and (if needed) its key below.';
       keyIn.disabled=false; hint.textContent='';
@@ -737,7 +765,11 @@ async function renderModelConfig(o){
     if(keyIn.value) body.api_key=keyIn.value;
     const r=await api(`${o.base}/models`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
     if(r.ok){
-      setModels(r.models||[]);
+      setModels(r.models||[]); fetched=true;
+      // Drop a stale/invalid model id (e.g. a non-existent one left in the field)
+      // so the user must choose a real one from the list that was just fetched.
+      const cur=modelIn.value.trim();
+      if(cur && !(r.models||[]).includes(cur)) modelIn.value='';
       hint.innerHTML=`✓ ${r.models.length} models — type to search, click to choose`;
       modelIn.focus(); renderPanel(true);
     } else if(r.needs_fortress_model){
@@ -758,15 +790,29 @@ async function renderModelConfig(o){
     const k=modal.querySelector('#apiKey').value; if(k) p.api_key=k;
     return p;
   }
+  // Guard: don't save/test a model that isn't real. If the provider's model list
+  // was fetched, the chosen id must be in it; otherwise require a non-empty id.
+  function modelProblem(){
+    const m=modelIn.value.trim();
+    if(!m) return 'Pick a model first — click “Fetch available models” and choose one.';
+    // Once the live list is fetched it is authoritative: the id must be in it.
+    if(fetched && allModels.length && !allModels.includes(m))
+      return `“${m}” isn’t one of this provider’s available models. Click “Fetch available models” and pick one from the list.`;
+    return '';
+  }
   modal.querySelector('#save').onclick=async()=>{
-    const msg=modal.querySelector('#merr'); msg.innerHTML='saving…';
+    const msg=modal.querySelector('#merr');
+    const prob=modelProblem(); if(prob){ msg.innerHTML=`<div class="alertbox">${esc(prob)}</div>`; return; }
+    msg.innerHTML='saving…';
     const r=await api(`${o.base}`,{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload())});
     if(r.ok){ msg.innerHTML=`<div class="okbox">Saved. ${esc(r.current.label)} · ${esc(r.current.model)}${r.current.key_present?' · ✓ key present':''}. ${esc(o.savedNote)}</div>`;
       await o.onSaved(); setTimeout(()=>modal.remove(),1200); }
     else { msg.innerHTML=`<div class="alertbox">${esc(r.error||'save failed')}</div>`; }
   };
   modal.querySelector('#test').onclick=async()=>{
-    const msg=modal.querySelector('#merr'); msg.innerHTML='saving + testing…';
+    const msg=modal.querySelector('#merr');
+    const prob=modelProblem(); if(prob){ msg.innerHTML=`<div class="alertbox">${esc(prob)}</div>`; return; }
+    msg.innerHTML='saving + testing…';
     // save first so the test uses the latest settings
     const sv=await api(`${o.base}`,{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload())});
     if(!sv.ok){ msg.innerHTML=`<div class="alertbox">${esc(sv.error)}</div>`; return; }
@@ -861,8 +907,8 @@ function openDeleteConfirm(a){
 function openImportedMenu(e,a){
   document.querySelectorAll('.ctxmenu').forEach(m=>m.remove());
   const menu=el(`<div class="ctxmenu">
+    <button data-k="chat">▶️ Run agent</button>
     <button data-k="open">🔍 Review &amp; approve</button>
-    <button data-k="chat">💬 Open chat</button>
     <button data-k="model">⚙️ Configure model</button>
     <button data-k="icon">🖼 Change icon</button>
     <button data-k="validate">✅ Validate</button>
@@ -884,27 +930,71 @@ function openImportedMenu(e,a){
   const close=(ev)=>{if(!menu.contains(ev.target)){menu.remove();document.removeEventListener('mousedown',close);}};
   setTimeout(()=>document.addEventListener('mousedown',close),0);
 }
+// Clicking any imported agent opens its chat/run interface in the RIGHT PANEL
+// (same place built-in agents chat), not a modal.
 function openImportedChat(a){
-  const modal=el(`<div class="modal"><div class="box" style="width:min(680px,94vw)">
-    <button class="close">Close</button>
-    <h3>💬 Run / chat — ${esc(a.agent_id)}</h3>
-    <div class="muted" style="margin-bottom:10px">This is an <b>imported external agent</b>, so it runs in the Fortress <b>secure sandbox</b> (isolated container, no internet, no real keys — your source is never changed), not the built-in chat. Type a task/message; the agent runs with it and its output appears below. Needs Docker running.</div>
-    <div id="chatout" style="max-height:300px;overflow:auto;background:#f4f4f8;border:1px solid var(--line);border-radius:10px;padding:10px;font:12.5px monospace;white-space:pre-wrap"></div>
-    <div class="pirow" style="margin-top:10px"><input id="cmsg" placeholder="message / task for the agent…"/>
-      <button class="act" id="csend" style="flex:0 0 auto">Run</button></div>
-    </div></div>`);
-  const out=modal.querySelector('#chatout'), inp=modal.querySelector('#cmsg'), send=modal.querySelector('#csend');
-  const add=(who,txt)=>{ out.appendChild(el(`<div style="margin:4px 0"><b>${esc(who)}:</b> ${esc(txt)}</div>`)); out.scrollTop=out.scrollHeight; };
-  add('fortress','Type a message and click Run. The agent executes once per message in a fresh sandbox.');
+  importedChatId = (typeof a === 'string') ? a : a.agent_id;
+  view='importedChat'; renderSide(); renderMain();
+}
+function renderImportedChatPanel(content){
+  const id=importedChatId;
+  const a=(IMPORTED||[]).find(x=>x.agent_id===id)||{agent_id:id};
+  const ava = a.icon_url
+    ? `<img class="avatar" src="${esc(a.icon_url)}" alt=""/>`
+    : `<div class="avatar">📦</div>`;
+  content.appendChild(el(`<div class="head">
+    ${ava}
+    <div class="htext"><div class="htitle">▶️ ${esc(id)}</div>
+      <div class="hsub" id="ichatsub">imported agent · runs in its own Docker container</div></div>
+    <button class="change" id="ichatcfg">⚙️ Configure model</button>
+  </div>`));
+  const body=el('<div class="body" id="ichatbody"></div>'); content.appendChild(body);
+  content.appendChild(el(`<div class="composer">
+    <button class="plus" id="ichaticon" title="Change icon">🖼</button>
+    <input id="ichatmsg" placeholder="task for this agent — it runs in its own Docker container…"/>
+    <button class="send" id="ichatsend">➤</button>
+  </div>`));
+  if(!importedThreads[id]) importedThreads[id]=[{who:'meta',text:'Enter a task and press send. The agent runs once per task in its own isolated Docker container.'}];
+  importedThreads[id].forEach(m=>body.appendChild(renderMsg(m)));
+  body.scrollTop=body.scrollHeight;
+  const ipush=(m)=>{ importedThreads[id].push(m); body.appendChild(renderMsg(m)); body.scrollTop=body.scrollHeight; return body.lastChild; };
+
+  const sub=content.querySelector('#ichatsub');
+  let ready={model:false,docker:false};
+  async function readiness(){
+    const [mc,pt,sb]=await Promise.all([
+      api(`/api/agents/${encodeURIComponent(id)}/model`).catch(()=>null),
+      api(`/api/agents/${encodeURIComponent(id)}/port`).catch(()=>null),
+      api('/api/sandbox/status').catch(()=>({docker_available:false})),
+    ]);
+    const hasModel=!!(mc&&mc.configured), docker=!!(sb&&sb.docker_available);
+    ready={model:hasModel,docker:docker};
+    sub.innerHTML=
+      `<span class="rk ${hasModel?'STANDARD':'CRITICAL'}" style="padding:1px 7px">model: ${hasModel?esc(mc.current.model):'none'}</span> `+
+      `<span class="rk STANDARD" style="padding:1px 7px">port: ${pt?pt.port:'—'}</span> `+
+      `<span class="rk ${docker?'STANDARD':'CRITICAL'}" style="padding:1px 7px">Docker: ${docker?'running':'off'}</span>`;
+  }
+  readiness();
+  content.querySelector('#ichatcfg').onclick=()=>openImportedModelConfig(a);
+  content.querySelector('#ichaticon').onclick=()=>openIconPicker(a,{base:`/api/agents/${encodeURIComponent(id)}/icon`,curUrl:a.icon_url,name:id,onDone:async()=>{await refreshImported();renderSide();renderMain();}});
+  const inp=content.querySelector('#ichatmsg'), send=content.querySelector('#ichatsend');
   const run=async()=>{
-    const m=inp.value.trim(); if(!m)return; inp.value=''; add('you',m); add('…','running in sandbox');
-    const r=await api(`/api/agents/${encodeURIComponent(a.agent_id)}/run`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({message:m})});
-    out.lastChild.remove();
-    if(r.ok){ add(a.agent_id, (r.stdout||'(no output)') + (r.stderr?('\n[stderr] '+r.stderr):'') + `\n[exit ${r.exit_code}]`); }
-    else { add('fortress','⚠ '+(r.error||'run failed')); }
+    const m=inp.value.trim(); if(!m)return;
+    await readiness();
+    if(!ready.model){ ipush({who:'agent',role:id,text:'No model configured — click ⚙️ Configure model.',denied:true}); return; }
+    if(!ready.docker){ ipush({who:'agent',role:id,text:'Docker is not running — start Docker Desktop, then try again.',denied:true}); return; }
+    inp.value=''; ipush({who:'out',text:m});
+    send.disabled=true;
+    ipush({who:'meta',text:'running in its own secure Docker container…'});
+    try{
+      const r=await api(`/api/agents/${encodeURIComponent(id)}/run`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({message:m})});
+      body.removeChild(body.lastChild); importedThreads[id].pop();  // drop the "running…" line
+      if(r.ok) ipush({who:'agent',role:id,text:r.stdout||'(no output)'});
+      else ipush({who:'agent',role:id,text:r.error||'run failed',denied:true});
+    }catch(ex){ body.removeChild(body.lastChild); importedThreads[id].pop(); ipush({who:'agent',role:id,text:String(ex&&ex.message||ex),denied:true}); }
+    finally{ send.disabled=false; }
   };
-  send.onclick=run; inp.addEventListener('keydown',e=>{if(e.key==='Enter')run();});
-  modal.querySelector('.close').onclick=()=>modal.remove(); dismissable(modal); document.body.appendChild(modal); inp.focus();
+  send.onclick=run; inp.addEventListener('keydown',e=>{if(e.key==='Enter')run();}); inp.focus();
 }
 function openImportedModelConfig(a){
   return renderModelConfig({
@@ -1115,7 +1205,7 @@ function fortressView(name){
     'Import Agent':importAgentView,'Fortress Model':fortressModelView,
     'Prompt Security':promptSecView,'Output Security':outputSecView,
     'Guardrails':guardView,'Interaction Matrix':matrixView,'Scope':scopeView,
-    'Audit':auditView,'Evals':evalsView,'Import':importView,
+    'Audit':auditView,'Evals':evalsView,
   }[name];
   load(wrap).catch(e=>wrap.innerHTML=`<h2>${esc(name)}</h2><p class="deny">error: ${esc(e.message)}</p>`);
   return wrap;
@@ -1228,14 +1318,6 @@ async function evalsView(w){const r=await api('/api/evals');w.innerHTML='<h2>Gua
   const t=el('<table><thead><tr><th>case</th><th>result</th><th>detail</th></tr></thead><tbody></tbody></table>');
   r.forEach(c=>t.querySelector('tbody').appendChild(el(`<tr><td>${esc(c.name)}</td><td class="${c.passed?'allow':'deny'}">${c.passed?'PASS':'FAIL'}</td><td class="muted">${esc(c.detail)}</td></tr>`)));
   w.appendChild(t);}
-async function importView(w){w.innerHTML='<h2>Agent import — validate an agent.yaml</h2>'+
-  '<div class="card"><textarea id="ay" rows="14" placeholder="paste agent.yaml here"></textarea>'+
-  '<div style="margin-top:8px"><button class="btn" id="val">Validate against schema</button></div>'+
-  '<pre id="vout" style="display:none;margin-top:10px"></pre></div>';
-  w.querySelector('#val').onclick=async()=>{const out=w.querySelector('#vout');out.style.display='block';out.textContent='validating…';
-    const r=await api('/api/ftes/validate',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({yaml:w.querySelector('#ay').value})});
-    out.textContent=r.ok?`OK — role "${r.role}"`+(r.warnings&&r.warnings.length?`\nwarnings:\n- ${r.warnings.join('\n- ')}`:''):`INVALID:\n- ${(r.errors||[]).join('\n- ')}`;};}
-
 /* ---------- Import Agent wizard (bring your agent exactly as built) ---------- */
 const RISK_ICON={STANDARD:'✓',RESTRICTED:'⚠',CRITICAL:'⛔'};
 async function importAgentView(w){
@@ -1353,27 +1435,81 @@ async function importAgentView(w){
     body.appendChild(capCard);
 
     const sb=await api('/api/sandbox/status').catch(()=>({docker_available:false,detail:''}));
-    const act=el(`<div class="card"><div id="amsg"></div>
-      <div class="section-title">Validation <span class="muted">(optional — your choice)</span></div>
+    // Status-aware: once APPROVED/READY the agent is imported — no "Approve & Import"
+    // anymore; show management actions (update, configure, icon, chat, delete).
+    const imported = ['APPROVED','READY'].includes((rec.status||'').toUpperCase());
+    const ia = (IMPORTED||[]).find(x=>x.agent_id===agentId) || {agent_id:agentId};
+    const portInfo = imported ? await api(`/api/agents/${encodeURIComponent(agentId)}/port`).catch(()=>null) : null;
+    const prange = portInfo ? portInfo.range : [8100,8199];
+    const portRow = imported ? `
+      <div class="row" style="display:flex;gap:8px;align-items:center;margin:10px 0 2px">
+        <b>Port</b>
+        <input id="agport" type="number" min="${prange[0]}" max="${prange[1]}" value="${portInfo?portInfo.port:''}"
+          style="width:110px;padding:6px 9px;border:1px solid var(--line);border-radius:8px">
+        <button class="change" id="setport">Set port</button>
+        <span id="porterr" style="font-size:12px"></span>
+      </div>
+      <div class="muted" style="font-size:12px;margin-bottom:8px">This agent runs in its own Docker on its own port (range ${prange[0]}–${prange[1]}). A port already used by another agent is rejected until you pick a free one.</div>` : '';
+    const valBlock = `
+      <div class="section-title">${imported?'Re-validate':'Validation'} <span class="muted">(optional — your choice)</span></div>
       <label class="chk"><input type="checkbox" id="dynrun" ${sb.docker_available?'':'disabled'}/>
         <b>Run the agent in a secure sandbox</b> to watch what it really does${sb.docker_available?'':' <span class="muted">— needs Docker running</span>'}</label>
       <div class="muted" style="margin:4px 0 10px">
         <b>Off</b> = quick safety checks only; the agent is <b>not run</b>.<br>
-        <b>On</b> = the Fortress runs your agent in an isolated, throwaway container with <b>no internet and no real keys</b>, watches which sites/models it tries to reach and what files it writes, and compares that to the analysis. Your source is never changed.${sb.docker_available?'':'<br><b>To enable:</b> start Docker Desktop, then reopen this page.'}</div>
+        <b>On</b> = the Fortress runs your agent in its own isolated, throwaway container and compares its behaviour to the analysis. Your source is never changed.${sb.docker_available?'':'<br><b>To enable:</b> start Docker Desktop, then reopen this page.'}</div>`;
+    const actionsHtml = imported ? `
+      <div class="okbox" style="margin-bottom:12px">✓ <b>Imported</b> — status <b>${esc(rec.status)}</b>. Governance generated externally; source sealed read-only.
+        Edit the skills &amp; capabilities above and <b>Update governance</b>, or manage the agent below.</div>
+      ${portRow}
+      ${valBlock}
+      <div class="row" style="display:flex;gap:10px;flex-wrap:wrap">
+        <button class="act" id="chat">▶️ Run agent</button>
+        <button class="change" id="update">Update governance</button>
+        <button class="btn" id="validate" style="background:#556">Validate</button>
+        <button class="change" id="model">⚙️ Configure model</button>
+        <button class="change" id="icon">🖼 Change icon</button>
+        <button class="change" id="del" style="color:var(--bad);border-color:#f2c0c8">🗑 Delete</button>
+        <a class="change" id="cfg" style="margin-left:auto;cursor:pointer">View generated policy</a>
+      </div>` : `
+      ${valBlock}
       <div class="row" style="display:flex;gap:10px">
         <button class="act" id="approve">Approve &amp; Import</button>
         <button class="btn" id="validate" style="background:#556">Validate</button>
         <button class="change" id="reject">Reject</button>
         <a class="change" id="cfg" style="margin-left:auto;cursor:pointer">View generated policy</a>
-      </div></div>`);
+      </div>`;
+    const act=el(`<div class="card"><div id="amsg"></div>${actionsHtml}</div>`);
     body.appendChild(act);
 
-    act.querySelector('#approve').onclick=async()=>{
+    const persist=async(okMsg)=>{
       const skills=[...skillCard.querySelectorAll('#sk input:checked')].map(i=>i.value);
       const caps=[...capCard.querySelectorAll('#cp input:checked')].map(i=>i.value);
       const r=await api(`/api/agents/${encodeURIComponent(agentId)}/approve`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({enabled_skills:skills,approved_capabilities:caps})});
-      act.querySelector('#amsg').innerHTML=`<div class="okbox">Approved. Status: <b>${esc(r.status)}</b>. Governance generated externally — source untouched.</div>`; await refreshImported(); renderSide();
+      await refreshImported(); renderSide();
+      await review(agentId);  // re-render so the panel reflects the imported state
+      const m=document.querySelector('#amsg'); if(m) m.innerHTML=`<div class="okbox">${okMsg} Status: <b>${esc(r.status)}</b>. Source untouched.</div>`;
     };
+    if(act.querySelector('#approve'))
+      act.querySelector('#approve').onclick=()=>persist('Approved &amp; imported.');
+    if(act.querySelector('#update'))
+      act.querySelector('#update').onclick=()=>persist('Governance updated.');
+    if(act.querySelector('#model'))
+      act.querySelector('#model').onclick=()=>openImportedModelConfig(ia);
+    if(act.querySelector('#icon'))
+      act.querySelector('#icon').onclick=()=>openIconPicker(ia,{base:`/api/agents/${encodeURIComponent(agentId)}/icon`,curUrl:ia.icon_url,name:agentId,onDone:async()=>{await refreshImported();renderSide();}});
+    if(act.querySelector('#chat'))
+      act.querySelector('#chat').onclick=()=>openImportedChat(ia);
+    if(act.querySelector('#del'))
+      act.querySelector('#del').onclick=()=>openImportedDelete(ia);
+    if(act.querySelector('#setport'))
+      act.querySelector('#setport').onclick=async()=>{
+        const e=act.querySelector('#porterr');
+        const p=parseInt(act.querySelector('#agport').value,10);
+        if(!p){ e.style.color='var(--bad)'; e.textContent='⚠ enter a port'; return; }
+        const r=await api(`/api/agents/${encodeURIComponent(agentId)}/port`,{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({port:p})});
+        if(r.ok){ e.style.color='var(--good)'; e.textContent=`✓ port set to ${r.port}`; await refreshImported(); renderSide(); }
+        else { e.style.color='var(--bad)'; e.textContent='⚠ '+esc(r.error); }  // conflict/out-of-range: alert, keep asking
+      };
     act.querySelector('#validate').onclick=async()=>{
       const dynamic=act.querySelector('#dynrun').checked;
       act.querySelector('#amsg').innerHTML = dynamic ? 'running the agent in a secure sandbox… (this can take a minute)' : 'running safety checks…';
@@ -1394,7 +1530,8 @@ async function importAgentView(w){
       const cls=r.status==='READY'?'okbox':'alertbox';
       act.querySelector('#amsg').innerHTML=`<div class="${cls}"><b>${esc(v.agent||r.status)}</b>${esc(extra)}${(v.restrictions||[]).length?'\n• '+v.restrictions.map(esc).join('\n• '):''}${(v.remediation||[]).length?'\nRemediation: '+v.remediation.map(esc).join('; '):''}</div>`;
     };
-    act.querySelector('#reject').onclick=async()=>{await api(`/api/agents/${encodeURIComponent(agentId)}/reject`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({reason:'rejected by admin'})}); await refreshImported(); renderSide(); importAgentView(w);};
+    if(act.querySelector('#reject'))
+      act.querySelector('#reject').onclick=async()=>{await api(`/api/agents/${encodeURIComponent(agentId)}/reject`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({reason:'rejected by admin'})}); await refreshImported(); renderSide(); importAgentView(w);};
     act.querySelector('#cfg').onclick=async()=>{const cfg=await api(`/api/agents/${encodeURIComponent(agentId)}/config`);const m=el(`<div class="modal"><div class="box"><button class="close">Close</button><h3>Generated Fortress policy</h3><div class="muted">Stored outside the agent, under the runtime config dir.</div><pre>${esc(JSON.stringify(cfg,null,2))}</pre></div></div>`);m.querySelector('.close').onclick=()=>m.remove();dismissable(m);document.body.appendChild(m);};
   }
 

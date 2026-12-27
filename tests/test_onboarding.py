@@ -830,3 +830,38 @@ def test_docker_gen_writes_per_agent_config(tmp_path, monkeypatch):
     d = docker_gen.write_docker_config("default", "a1", cc)
     assert (d / "Dockerfile").is_file() and (d / "driver.py").is_file()
     assert "AF_BASE_URL" in (d / "driver.py").read_text(encoding="utf-8")
+
+
+def test_agent_port_assignment_and_conflict(tmp_path, monkeypatch):
+    monkeypatch.setenv("AGENTFORTRESS_IMPORTS_DIR", str(tmp_path / "imports"))
+    monkeypatch.setenv("AGENTFORTRESS_AGENT_RUNTIME_DIR", str(tmp_path / "runtime"))
+    from fastapi.testclient import TestClient
+
+    from api.main import app
+
+    client = TestClient(app)
+    a1 = client.post(
+        "/api/agents/import",
+        files={"file": ("a.zip", _zip_from({"app.py": "print(1)\n"}), "application/zip")},
+        data={"agent_id": "p1"},
+    ).json()["agent_id"]
+    a2 = client.post(
+        "/api/agents/import",
+        files={"file": ("b.zip", _zip_from({"app.py": "print(2)\n"}), "application/zip")},
+        data={"agent_id": "p2"},
+    ).json()["agent_id"]
+
+    p1 = client.get(f"/api/agents/{a1}/port").json()["port"]
+    p2 = client.get(f"/api/agents/{a2}/port").json()["port"]
+    assert p1 != p2  # each agent gets its own unique port
+    assert 8100 <= p1 <= 8199 and 8100 <= p2 <= 8199
+
+    # a conflicting port is rejected with a clear reason (not silently accepted)
+    conflict = client.put(f"/api/agents/{a2}/port", json={"port": p1}).json()
+    assert conflict["ok"] is False and "already used" in conflict["error"]
+    # a free, in-range port is accepted
+    ok = client.put(f"/api/agents/{a2}/port", json={"port": 8150}).json()
+    assert ok["ok"] is True and ok["port"] == 8150
+    # out of range is rejected
+    oor = client.put(f"/api/agents/{a2}/port", json={"port": 9999}).json()
+    assert oor["ok"] is False
