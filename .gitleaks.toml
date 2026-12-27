@@ -1,0 +1,27 @@
+# gitleaks configuration — AgentFortress
+#
+# Secret-scanning policy (IMP-004). Enforced in CI (.github/workflows/ci.yml,
+# `secret-scan` job) and runnable locally (see CONTRIBUTING.md). Fail-closed:
+# any finding not explicitly allowlisted here fails the build.
+#
+# We extend gitleaks' built-in ruleset rather than hand-roll patterns, so new
+# upstream detectors are picked up automatically when the pinned version bumps.
+title = "AgentFortress secret-scanning policy"
+
+[extend]
+useDefault = true
+
+# --------------------------------------------------------------------------- #
+# Allowlist — synthetic fixtures ONLY.
+#
+# These are deliberately NARROW. `condition = "AND"` means a finding is ignored
+# only when it matches BOTH the path AND the exact fixture value, so a genuine
+# credential added to the same test file is still caught. We never allowlist a
+# whole path on its own.
+# --------------------------------------------------------------------------- #
+
+[[allowlists]]
+description = "Synthetic AWS key used to TEST the Output Guard's secret redaction — not a real credential."
+condition = "AND"
+paths = ['''tests/test_output_guardrails\.py''']
+regexes = ['''AKIAABCDEFGHIJKLMNOP''']

@@ -7,27 +7,27 @@ this before stopping, approaching context limits, or any interruption. On the ne
 ---
 
 - **Last updated:** 2026-12-27
-- **Current stage:** Cycle 2 complete. IMP-001 ✅, IMP-002 ✅ (incl. BSL LICENSE), FIX-001 ✅, IMP-003 ✅. Clean, fully-green checkpoint.
+- **Current stage:** Cycle 3 complete. IMP-001 ✅, IMP-002 ✅ (incl. BSL LICENSE), FIX-001 ✅, IMP-003 ✅, IMP-004 ✅. Clean checkpoint (pending CI confirmation of the IMP-004 commit).
 - **Repo / source of truth:** https://github.com/arunpushkar-dev/AgentFortress (public, `main`)
-- **Last stable checkpoint (commit):** set by the IMP-003 commit below (CI validated green beforehand on `10c93b8`).
+- **Last stable checkpoint (commit):** set by the IMP-004 commit below (CI validated green beforehand on `7b74e5c`; IMP-004 validated locally via pinned gitleaks Docker image).
 
 ## Completed improvements
 - **IMP-001 — CI pipeline & Dependabot** (`57e6a81`, prereq `8a5f27a`). Validated green: run 52059285018.
 - **FIX-001 — declare `python-multipart`** (`e1f9368`). CI-caught undeclared runtime dep. Validated green: run 52061507949.
 - **IMP-002 — governance**: `SECURITY.md` + `CONTRIBUTING.md` (`13a63a4`) + **BSL 1.1 `LICENSE`** (anti-competition grant, → Apache-2.0 on 2030-12-27, `10c93b8`) + pyproject/README. GitHub private vulnerability reporting enabled.
 - **IMP-003 — supply-chain hardening (ASI04)**: `requirements.lock` (universal, exact-pinned, hash-verified — 53 pkgs / 1159 hashes via `uv pip compile --universal --python-version 3.11 --generate-hashes`); CI `quality` job installs with `--require-hashes`; new `supply-chain` job runs `pip-audit`; Dockerfile builds from the lock; CONTRIBUTING documents regen. Validated: clean install on fetched CPython 3.11.18 → full pytest suite green; `pip-audit` → no known vulnerabilities.
+- **IMP-004 — secret scanning in CI**: `secret-scan` job runs gitleaks v8.30.1 over full history (fail-closed, redacted), using the MIT binary (pinned + checksum-verified) not the commercial action; `.gitleaks.toml` narrow allowlist (path+regex, `condition="AND"`); CONTRIBUTING documents local scan + pre-commit hook. Validated locally via pinned Docker image: main clean (RC 0); planted secret caught (RC 1); AND-scoping confirmed.
 - (The LinkedIn article series under `docs/articles/` predates this protocol and is not a backlog item.)
 
 ## In-flight work
-- None. Cycle 2 closed cleanly.
+- None. Cycle 3 closed cleanly (CI confirmation of the IMP-004 push pending).
 
 ## Pending / next
-- **Next `Improve` (cycle 3) will start with:** **IMP-004 (gitleaks secret scanning
-  in CI)** — P2, low-risk, additive. Approach: add a SHA-pinned `gitleaks` step/job
-  to CI that scans the repo (and ideally full history) for committed secrets;
-  fail-closed on findings; keep the offline suite untouched.
-- **Then:** IMP-006 (verify/strengthen audit-ledger tamper-evidence) → IMP-005
-  (Docker sandbox validator) → IMP-007 (OTel).
+- **Next `Improve` (cycle 4) will start with:** **IMP-006 (tamper-evident audit
+  ledger)** — P2. First *verify* `harness/observability/audit.py`: if it already
+  hash-chains entries, document + test it; if not, add a per-entry hash chain + an
+  `audit verify` command. Must stay append-only and offline-testable.
+- **Then:** IMP-005 (Docker sandbox validator) → IMP-007 (OTel).
 - **Capability track (user decision 2026-12-27):** after the hygiene backlog above
   is complete, run **IMP-008** — an ASI coverage-gap research pass that *picks* (not
   pre-picks) the highest-value **new guardrail/feature** to grow the fortress's

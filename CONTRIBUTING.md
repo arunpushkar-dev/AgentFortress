@@ -43,6 +43,35 @@ python -m black --check .    # format (line length 100); run `python -m black .`
 A PR must be green on all three. Run a single file or test with
 `python -m pytest tests/test_guardrails.py -q` or `… ::test_name -q`.
 
+## Secret scanning
+
+CI runs [gitleaks](https://github.com/gitleaks/gitleaks) over the **full git
+history** on every push/PR (`secret-scan` job); any finding fails the build.
+Policy and (deliberately narrow) allowlist live in [`.gitleaks.toml`](.gitleaks.toml).
+Scan locally before pushing — either with the pinned Docker image:
+
+```bash
+docker run --rm -v "$(pwd):/repo" ghcr.io/gitleaks/gitleaks:v8.30.1 \
+  detect --source=/repo --config=/repo/.gitleaks.toml --redact
+```
+
+…or wire it as an optional local pre-commit hook (scans staged changes, blocks
+the commit on a finding):
+
+```bash
+cat > .git/hooks/pre-commit <<'EOF'
+#!/bin/sh
+docker run --rm -v "$(pwd):/repo" ghcr.io/gitleaks/gitleaks:v8.30.1 \
+  protect --staged --source=/repo --config=/repo/.gitleaks.toml --redact || {
+    echo "gitleaks: staged changes contain a secret — commit blocked."; exit 1; }
+EOF
+chmod +x .git/hooks/pre-commit
+```
+
+If gitleaks flags a genuine false positive (e.g. a new synthetic test fixture),
+add a **narrow** allowlist entry to `.gitleaks.toml` — scope it with both `paths`
+and `regexes` under `condition = "AND"` so it can never hide a real credential.
+
 ## Non-negotiable architecture rules
 
 1. **Keep the fortress generic.** `harness/` must never contain tenant/domain

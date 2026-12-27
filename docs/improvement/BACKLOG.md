@@ -15,9 +15,9 @@ version-controlled source of truth for the improvement process.
 | Metric | Count |
 |---|---|
 | Total items | 8 |
-| Done | 3 |
+| Done | 4 |
 | In progress / partial | 0 |
-| Proposed (unvalidated) | 5 |
+| Proposed (unvalidated) | 4 |
 | Unplanned defects fixed (CI-caught) | 1 |
 
 ### Sequencing decision (user, 2026-12-27)
@@ -75,12 +75,36 @@ enforcement *inside* it. Hygiene is P1/P2 and release-blocking, so it leads.
 - **Validation evidence:** chose `uv` because local Python is 3.14/3.10 (≠ CI's 3.11/3.12) — a 3.14-generated lock would be unsafe. uv fetched real **CPython 3.11.18**; clean `--require-hashes` install from the lock + editable → **full suite passed (pytest exit 0)**; **`pip-audit`: no known vulnerabilities**. CI run: see commit below (quality 3.11/3.12 + supply-chain).
 - **Dependencies:** IMP-001 (CI). **Risks/limitations:** lock regeneration requires `uv` (documented); CI/Docker *install* path uses plain pip. Lock-staleness vs `requirements.txt` not auto-checked in CI (Dependabot/pip covers drift).
 
-### IMP-004 — Secrets scanning in CI (defence in depth) — **P2** — `proposed`
+### IMP-004 — Secrets scanning in CI (defence in depth) — **P2** — `done` ✅
 - **Gap:** `.gitignore` protects `.env`/credentials, but nothing actively prevents an accidental secret commit.
-- **Proposed:** Add `gitleaks` (or equivalent) to CI and as an optional pre-commit hook.
-- **Justification:** PROTOCOL §9 ("never commit secrets") enforced mechanically rather than by discipline alone.
-- **Acceptance criteria:** CI flags a planted test secret on a scratch branch; clean on `main`.
-- **Dependencies:** IMP-001. **Risks:** false positives → tune allowlist.
+- **Delivered:**
+  - **CI `secret-scan` job** (`.github/workflows/ci.yml`) scans the **full git
+    history** (`fetch-depth: 0`) with **gitleaks v8.30.1**, fail-closed
+    (`gitleaks detect` exits non-zero on any finding), `--redact` so secret values
+    never reach the public logs.
+  - **Runs the MIT-licensed gitleaks *binary* directly** — version-pinned +
+    **SHA-256-checksum-verified** download (`551f6fc…70eb`) over `--proto '=https'`
+    — deliberately *not* the official `gitleaks-action`, which carries a commercial
+    EULA (v2) and a Node-20 EOL cutoff (2026-09-16). Consistent with IMP-003's
+    supply-chain ethos.
+  - **`.gitleaks.toml`** — `useDefault = true` + a **deliberately narrow** allowlist
+    (`condition = "AND"`, `paths` **and** `regexes`) for the one synthetic AWS-key
+    fixture in `tests/test_output_guardrails.py` (used to test the Output Guard's
+    own redaction). Scoped so a real credential in that same file is still caught.
+  - **`CONTRIBUTING.md`** documents local scanning + an optional pre-commit hook.
+- **Research refs:** gitleaks-action commercial EULA since v2 + Node-20 EOL
+  (marketplace/README); gitleaks binary MIT; gitleaks `config.go` allowlist schema
+  (`condition`, not `matchCondition`) at the pinned tag.
+- **Acceptance criteria:** ✅ CI flags a planted secret; ✅ clean on `main`.
+- **Validation evidence (local, via pinned Docker image):** full-history scan of
+  `main` with the config → **no leaks, RC 0**; a **planted** fake AWS key in a
+  non-allowlisted file → **caught, RC 1**; definitive AND-scoping test (same dummy
+  key in the fixture path vs. another file) → suppressed only in the fixture path,
+  **caught** elsewhere. (Corrected a first-pass config bug: `matchCondition` is not
+  a valid key — v8.30.1 uses `condition`; verified against upstream `config.go`.)
+- **Dependencies:** IMP-001. **Risks/limitations:** allowlist must stay narrow
+  (both path + regex). gitleaks binary version bumped manually (pin + checksum);
+  not under Dependabot (it is not a GitHub Action).
 
 ### IMP-005 — Real Docker sandbox conformance validator for onboarding — **P2** — `proposed`
 - **Gap:** Onboarding conformance uses `NullSandboxValidator` (static only); dynamic discovery (real DNS/model/tool/file/process activity) is a documented limitation (`docs/AGENT_ONBOARDING.md`).

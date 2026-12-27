@@ -7,6 +7,12 @@ this project is pre-1.0 and versioning is not yet tagged.
 ## [Unreleased]
 
 ### Added
+- **IMP-004 — secret scanning in CI.** New `secret-scan` job runs **gitleaks
+  v8.30.1** over the full git history on every push/PR, fail-closed and redacted.
+  Uses the MIT-licensed binary (version-pinned + SHA-256-verified), not the
+  commercial `gitleaks-action`. Policy/allowlist in `.gitleaks.toml` (narrow,
+  path+regex scoped). `CONTRIBUTING.md` documents local scanning + a pre-commit
+  hook. Validated locally: `main` clean; a planted secret is caught.
 - **IMP-003 — supply-chain hardening (ASI04).** `requirements.lock` — universal,
   exact-pinned, hash-verified (53 pkgs, 1159 hashes). CI installs with
   `--require-hashes` and a new `supply-chain` job runs `pip-audit` (no known vulns).
