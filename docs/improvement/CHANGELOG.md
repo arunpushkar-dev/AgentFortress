@@ -7,6 +7,11 @@ this project is pre-1.0 and versioning is not yet tagged.
 ## [Unreleased]
 
 ### Added
+- **IMP-003 — supply-chain hardening (ASI04).** `requirements.lock` — universal,
+  exact-pinned, hash-verified (53 pkgs, 1159 hashes). CI installs with
+  `--require-hashes` and a new `supply-chain` job runs `pip-audit` (no known vulns).
+  Dockerfile builds from the lock. `requirements.txt` kept as the spec.
+  Validated via a real CPython 3.11.18 clean install (uv).
 - **IMP-001 — CI pipeline & Dependabot.** GitHub Actions workflow
   (`.github/workflows/ci.yml`) enforcing `ruff`, `black --check`, and the offline
   `pytest` suite on push/PR to `main` (py3.11 & py3.12). Security-hardened:

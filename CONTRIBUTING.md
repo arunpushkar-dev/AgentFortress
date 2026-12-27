@@ -14,6 +14,21 @@ pip install -r requirements.txt
 pip install -e .          # editable install exposes the `agentfortress` CLI
 ```
 
+## Dependencies (hash-locked)
+
+`requirements.txt` is the human-readable spec; **`requirements.lock`** is the
+resolved, exact-pinned, hash-verified artifact that CI and Docker install from
+(`pip install --require-hashes -r requirements.lock`). To change a dependency:
+
+```bash
+# 1. edit requirements.txt, then regenerate the lock (universal, targets the 3.11 floor):
+uv pip compile --universal --python-version 3.11 --generate-hashes -o requirements.lock requirements.txt
+# 2. audit it, then commit both files:
+python -m pip_audit -r requirements.lock
+```
+
+(Install `uv` with `pip install uv`; the CI/Docker *install* path uses plain pip.)
+
 ## Quality gates (run before every PR)
 
 These are exactly what CI enforces (`.github/workflows/ci.yml`) on push/PR to

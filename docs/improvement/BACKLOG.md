@@ -15,9 +15,9 @@ version-controlled source of truth for the improvement process.
 | Metric | Count |
 |---|---|
 | Total items | 7 |
-| Done | 2 |
+| Done | 3 |
 | In progress / partial | 0 |
-| Proposed (unvalidated) | 5 |
+| Proposed (unvalidated) | 4 |
 | Unplanned defects fixed (CI-caught) | 1 |
 
 ---
@@ -54,12 +54,17 @@ version-controlled source of truth for the improvement process.
 - **Open parameter:** Licensor is the GitHub handle `arunpushkar-dev`; swap for a
   legal name/entity if desired (one-line edit).
 
-### IMP-003 — Supply-chain hardening: lock + audit dependencies (ASI04) — **P1** — `proposed`
-- **Gap:** `requirements.txt` uses version *ranges* (`>=,<`), not exact pins or hashes; no automated vulnerability scanning. The file itself cites ASI04 (supply chain) as the concern.
-- **Proposed:** Generate a hash-locked constraints/lock file (e.g. `pip-compile` → `requirements.lock` with `--generate-hashes`); add `pip-audit` to CI; enable Dependabot. Keep the human-readable `requirements.txt` as the top-level spec.
-- **Justification:** Directly strengthens the ASI04 control the project already claims (PROTOCOL §9, §16; defence in depth).
-- **Acceptance criteria:** Reproducible install from the lock file; CI fails on a known-vuln dependency; offline test suite still green.
-- **Dependencies:** IMP-001 (CI) for the audit step. **Risks:** over-tight pins can break installs → validate a clean install.
+### IMP-003 — Supply-chain hardening: lock + audit dependencies (ASI04) — **P1** — `done` ✅
+- **Gap:** `requirements.txt` used version *ranges*, not exact pins or hashes; no automated vulnerability scanning. (FIX-001 showed this caused non-deterministic builds.)
+- **Delivered:**
+  - **`requirements.lock`** — universal, exact-pinned, **hash-verified** (53 packages, 1159 hashes), generated with `uv pip compile --universal --python-version 3.11 --generate-hashes`. `requirements.txt` kept as the human-readable spec.
+  - **CI** now installs with `pip install --require-hashes -r requirements.lock` (+ editable `--no-deps`); new **`supply-chain` job runs `pip-audit`** against the lock.
+  - **Dockerfile** installs from the lock (`--require-hashes`) for reproducible, integrity-verified images.
+  - `CONTRIBUTING.md` documents the regen/audit workflow.
+- **Research refs:** pip-tools/uv `--generate-hashes` + pip hash-checking mode; OpenSSF Scorecard Pinned-Dependencies; pip-audit (OSV/PyPI advisory DB).
+- **Acceptance criteria:** ✅ reproducible install from the lock; ✅ CI audits deps (fails on a known-vuln); ✅ offline suite green.
+- **Validation evidence:** chose `uv` because local Python is 3.14/3.10 (≠ CI's 3.11/3.12) — a 3.14-generated lock would be unsafe. uv fetched real **CPython 3.11.18**; clean `--require-hashes` install from the lock + editable → **full suite passed (pytest exit 0)**; **`pip-audit`: no known vulnerabilities**. CI run: see commit below (quality 3.11/3.12 + supply-chain).
+- **Dependencies:** IMP-001 (CI). **Risks/limitations:** lock regeneration requires `uv` (documented); CI/Docker *install* path uses plain pip. Lock-staleness vs `requirements.txt` not auto-checked in CI (Dependabot/pip covers drift).
 
 ### IMP-004 — Secrets scanning in CI (defence in depth) — **P2** — `proposed`
 - **Gap:** `.gitignore` protects `.env`/credentials, but nothing actively prevents an accidental secret commit.

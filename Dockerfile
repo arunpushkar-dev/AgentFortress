@@ -13,15 +13,17 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 
 WORKDIR /app
 
-# Install deps first for layer caching (pinned in requirements.txt - ASI04).
-COPY requirements.txt ./
-RUN pip install --upgrade pip && pip install -r requirements.txt
+# Install deps first for layer caching, from the hash-locked file for a
+# reproducible, integrity-verified build (ASI04). requirements.lock is generated
+# from requirements.txt with `uv pip compile --universal --generate-hashes`.
+COPY requirements.lock ./
+RUN pip install --upgrade pip && pip install --require-hashes -r requirements.lock
 
 # Copy the harness and its settings.
 COPY . .
 
-# Install the package so the `agentfortress` CLI entry point is available.
-RUN pip install -e .
+# Install the package (deps already satisfied from the lock above).
+RUN pip install -e . --no-deps
 
 # Default: show CLI help. Compose overrides this for the API service.
 ENTRYPOINT ["agentfortress"]
