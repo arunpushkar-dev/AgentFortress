@@ -7,9 +7,9 @@ this before stopping, approaching context limits, or any interruption. On the ne
 ---
 
 - **Last updated:** 2026-12-27
-- **Current stage:** Cycle 3 complete. IMP-001 ✅, IMP-002 ✅ (incl. BSL LICENSE), FIX-001 ✅, IMP-003 ✅, IMP-004 ✅. Clean checkpoint (pending CI confirmation of the IMP-004 commit).
+- **Current stage:** Cycle 3 complete. IMP-001 ✅, IMP-002 ✅ (incl. BSL LICENSE), FIX-001 ✅, IMP-003 ✅, IMP-004 ✅. Clean, fully-green checkpoint.
 - **Repo / source of truth:** https://github.com/arunpushkar-dev/AgentFortress (public, `main`)
-- **Last stable checkpoint (commit):** set by the IMP-004 commit below (CI validated green beforehand on `7b74e5c`; IMP-004 validated locally via pinned gitleaks Docker image).
+- **Last stable checkpoint (commit):** `a2e093b` (IMP-004). CI validated **green** — run 52143147284: quality 3.11/3.12 ✅, pip-audit ✅, gitleaks (secret scan) ✅.
 
 ## Completed improvements
 - **IMP-001 — CI pipeline & Dependabot** (`57e6a81`, prereq `8a5f27a`). Validated green: run 52059285018.
@@ -20,7 +20,7 @@ this before stopping, approaching context limits, or any interruption. On the ne
 - (The LinkedIn article series under `docs/articles/` predates this protocol and is not a backlog item.)
 
 ## In-flight work
-- None. Cycle 3 closed cleanly (CI confirmation of the IMP-004 push pending).
+- None. Cycle 3 closed cleanly; IMP-004 CI-confirmed green.
 
 ## Pending / next
 - **Next `Improve` (cycle 4) will start with:** **IMP-006 (tamper-evident audit
