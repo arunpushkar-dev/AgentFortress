@@ -28,6 +28,12 @@ this before stopping, approaching context limits, or any interruption. On the ne
   fail-closed on findings; keep the offline suite untouched.
 - **Then:** IMP-006 (verify/strengthen audit-ledger tamper-evidence) → IMP-005
   (Docker sandbox validator) → IMP-007 (OTel).
+- **Capability track (user decision 2026-12-27):** after the hygiene backlog above
+  is complete, run **IMP-008** — an ASI coverage-gap research pass that *picks* (not
+  pre-picks) the highest-value **new guardrail/feature** to grow the fortress's
+  security capabilities, then ships it to full DoD. Hygiene leads because it is
+  P1/P2 and release-blocking; the capability track adds enforcement inside the
+  fortress.
 - **Blocked:** none. (IMP-002 LICENSE resolved: BSL 1.1, anti-competition grant.)
 
 ## Key decisions / notes

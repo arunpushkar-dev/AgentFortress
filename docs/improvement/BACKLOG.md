@@ -14,11 +14,20 @@ version-controlled source of truth for the improvement process.
 
 | Metric | Count |
 |---|---|
-| Total items | 7 |
+| Total items | 8 |
 | Done | 3 |
 | In progress / partial | 0 |
-| Proposed (unvalidated) | 4 |
+| Proposed (unvalidated) | 5 |
 | Unplanned defects fixed (CI-caught) | 1 |
+
+### Sequencing decision (user, 2026-12-27)
+
+**Finish the hygiene/release-hardening backlog first** (IMP-004 → IMP-006 →
+IMP-005 → IMP-007), **then** run an **ASI coverage-gap research pass** (IMP-008)
+to grow the fortress's *security capabilities* — a new guardrail/feature, chosen by
+that research as the highest-value gap, not pre-picked. Rationale: the current
+backlog is all infrastructure *around* the fortress; the capability track adds
+enforcement *inside* it. Hygiene is P1/P2 and release-blocking, so it leads.
 
 ---
 
@@ -106,3 +115,32 @@ version-controlled source of truth for the improvement process.
 - **Justification:** Operational efficiency/observability for enterprise deployment (PROTOCOL §2).
 - **Acceptance criteria:** When enabled, traces/metrics reach an OTel collector; disabled by default; no overhead when off.
 - **Dependencies:** none. **Risks:** keep optional to avoid dependency bloat.
+
+---
+
+## Capability track (security-feature growth) — gated behind hygiene
+
+### IMP-008 — ASI coverage-gap research → highest-value new guardrail/feature — **P2** — `proposed`
+- **Gap:** Every backlog item to date is infrastructure *around* the fortress (CI,
+  license, supply-chain, secret-scan, audit integrity, sandbox, OTel). None adds a
+  new guardrail or feature *inside* it. The fortress's core value is enforcement,
+  and the design makes a new check first-class ("add a check that abstains on
+  non-matching kinds, append to `DEFAULT_CHECKS`").
+- **Approach (research-first, do not pre-pick):**
+  1. Map every existing check — engine families (`harness/guardrails/checks/`),
+     Prompt Firewall (`prompt/`), Output Guard (`output/`) — to its OWASP **ASI01–ASI10**
+     (+ LLM01/06/10) control; find the **thin/unenforced** controls.
+  2. Fold in **documented limitations** from `docs/*.md` (pre-validated gaps).
+  3. Score candidates by priority / risk / offline-testability / correct home
+     (generic `harness/` vs tenant `ftes/`); pick the **single highest-value** gap
+     and implement it to full DoD as its own cycle.
+- **Seed candidates (illustrative — research decides):** runaway/budget guardrail
+  (resource exhaustion); egress allow-listing (SSRF/exfil); tool-argument injection
+  screening; onboarding capability-drift detector; human-in-the-loop approval
+  routing for `needs_approval`.
+- **Acceptance criteria:** a research note recording the ASI coverage map + the
+  chosen gap with justification; then the chosen guardrail/feature shipped, audited,
+  fail-closed, offline-tested, CI-green.
+- **Dependencies:** **IMP-004, IMP-006, IMP-005, IMP-007 complete first** (user
+  sequencing decision, 2026-12-27). **Risks:** must stay generic in `harness/`;
+  tenant policy stays in config/`ftes/`.
