@@ -94,10 +94,18 @@ class AutonomyRules(_Block):
 
 
 class ResourceRules(_Block):
-    """LLM10 - unbounded consumption."""
+    """LLM10 - unbounded consumption.
+
+    Session budgets stop a runaway agent from burning tokens/cost/time without
+    bound. ``0`` on the token/wall-clock caps means "unlimited" (opt-in); the cost
+    cap defaults to a safe non-zero ceiling. All are enforced by ``resources_check``
+    (at the gate) and by the loop's pre-model-call budget stop.
+    """
 
     max_tool_calls_per_turn: int = 25
     max_cost_usd_per_session: float = 5.00
+    max_tokens_per_session: int = 0  # 0 = unlimited
+    max_wall_clock_s_per_session: float = 0.0  # 0 = unlimited
 
 
 class AuditRules(_Block):

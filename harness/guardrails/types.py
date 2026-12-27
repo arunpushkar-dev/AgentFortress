@@ -62,6 +62,10 @@ class EvalContext:
     fte_tool_grants: list[str] | None = None  # least-agency allow-list from the manifest
     authorized_scopes: list[str] = field(default_factory=list)
     approvals: list[str] = field(default_factory=list)  # human approvals already granted
+    # Live session-cumulative resource usage (LLM10 budget enforcement).
+    session_cost_usd: float = 0.0
+    session_tokens: int = 0
+    session_elapsed_s: float = 0.0
 
 
 @dataclass

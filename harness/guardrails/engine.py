@@ -14,6 +14,7 @@ else allow.
 
 from __future__ import annotations
 
+import time
 from collections.abc import Callable
 
 from harness.guardrails.checks import (
@@ -132,17 +133,34 @@ class SessionGuard:
         fte_tool_grants: list[str],
         *,
         actor: str = "",
+        metrics: object | None = None,
     ) -> None:
         self.engine = engine
         self.profile = profile
         self.fte_tool_grants = list(fte_tool_grants)
         self.actor = actor
         self.tool_calls_this_turn = 0
+        # Live session metrics (Component-6 ``Metrics``) for LLM10 budget caps; the
+        # same object the observer updates, so totals are read live. None = no budget.
+        self.metrics = metrics
+        self._start = time.monotonic()
+        self._budget_stop_audited = False
+
+    def _usage(self) -> tuple[float, int, float]:
+        """Current (cost_usd, tokens, elapsed_s) for this session."""
+        m = self.metrics
+        cost = float(getattr(m, "cost_usd", 0.0) or 0.0)
+        tokens = int(getattr(m, "tokens_in", 0) or 0) + int(getattr(m, "tokens_out", 0) or 0)
+        return cost, tokens, time.monotonic() - self._start
 
     def gate(self, tool_name: str, args: dict) -> tuple[bool, str]:
+        cost, tokens, elapsed = self._usage()
         ctx = EvalContext(
             tool_calls_this_turn=self.tool_calls_this_turn,
             fte_tool_grants=self.fte_tool_grants,
+            session_cost_usd=cost,
+            session_tokens=tokens,
+            session_elapsed_s=elapsed,
         )
         decision = self.engine.evaluate(
             Action.tool_call(tool_name, args), self.profile, ctx, actor=self.actor
@@ -150,3 +168,30 @@ class SessionGuard:
         if decision.allowed:
             self.tool_calls_this_turn += 1
         return decision.allowed, decision.reason
+
+    def budget_status(self) -> tuple[bool, str]:
+        """Whether the session resource budget is exhausted, and why.
+
+        Lets the loop stop a model-call-only runaway (the gate only sees tool
+        calls). Uses the same logic as the gate check; audits the stop once.
+        """
+        from harness.guardrails.checks.resources_check import session_budget_exceeded
+
+        cost, tokens, elapsed = self._usage()
+        reason = session_budget_exceeded(
+            self.profile.resources, cost_usd=cost, tokens=tokens, elapsed_s=elapsed
+        )
+        if reason is None:
+            return False, ""
+        if not self._budget_stop_audited and self.engine.ledger is not None:
+            self._budget_stop_audited = True
+            self.engine.ledger.append(
+                {
+                    "type": "resource_budget_stop",
+                    "actor": self.actor,
+                    "profile": self.profile.name,
+                    "control": "LLM10",
+                    "reason": reason,
+                }
+            )
+        return True, reason

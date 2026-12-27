@@ -7,6 +7,12 @@ this project is pre-1.0 and versioning is not yet tagged.
 ## [Unreleased]
 
 ### Added
+- **IMP-008 — session resource budgets (LLM10, capability track).** Closed the one
+  unenforced control the config already promised: `max_cost_usd_per_session` (+ new
+  opt-in token/wall-clock caps) are now enforced — at the guardrail gate (audited
+  deny via `resources_check`) and as a pre-model-call loop stop
+  (`SessionGuard.budget_status` → `stopped_reason="resource_budget"`), so a runaway
+  agent is actually halted. Offline suite unaffected (offline cost = 0).
 - **IMP-007 — optional OpenTelemetry export (LLM10).** `harness/observability/otel.py`
   ships a session's trace (+ a metrics summary as root-span attributes) to an OTLP/HTTP
   collector. **Off by default, zero cost when off, no core dependency** — enable via

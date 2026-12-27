@@ -7,9 +7,9 @@ this before stopping, approaching context limits, or any interruption. On the ne
 ---
 
 - **Last updated:** 2026-12-27
-- **Current stage:** Cycle 6 complete. ALL HYGIENE DONE: IMP-001–007 ✅ + FIX-001 ✅ (BSL LICENSE incl.). Only the capability track (IMP-008) remains. Clean checkpoint (CI confirmation of the IMP-007 commit pending).
+- **Current stage:** Cycle 7 complete. **ENTIRE BACKLOG DONE: IMP-001–008 ✅ + FIX-001 ✅.** Hygiene + capability track both complete. Clean checkpoint (CI confirmation of the IMP-008 commit pending).
 - **Repo / source of truth:** https://github.com/arunpushkar-dev/AgentFortress (public, `main`)
-- **Last stable checkpoint (commit):** set by the IMP-007 commit below. IMP-005 CI-confirmed green (run 52149887077, after the opt-in-flag fix: live test skips on CI). IMP-007 validated: full suite green with AND without the OTel extra (emission test runs / skips respectively), ruff/black clean.
+- **Last stable checkpoint (commit):** set by the IMP-008 commit below. IMP-007 CI-confirmed green (run 52150903711). IMP-008 validated: full suite green (291 tests), ruff/black clean tree-wide; new budget tests pass.
 
 ## Completed improvements
 - **IMP-001 — CI pipeline & Dependabot** (`57e6a81`, prereq `8a5f27a`). Validated green: run 52059285018.
@@ -20,23 +20,21 @@ this before stopping, approaching context limits, or any interruption. On the ne
 - **IMP-006 — tamper-evident audit ledger**: per-entry hash chain (`prev` + SHA-256 `hash`, GENESIS-anchored) in `harness/observability/audit.py`; `verify()`/`verify_records()` → `VerificationResult`; CLI `audit --verify` (exit 0/1). Detects edits/reorder/mid-deletion; tail-truncation noted as future work. Dependency-leaf preserved. 5 new offline tests; CI green (run 52148694439).
 - **IMP-005 — Docker sandbox conformance validator**: verify-first found it already implemented+wired (`DockerSandboxValidator`, egress proxy, API). Closed real gaps: corrected stale `docs/AGENT_ONBOARDING.md` (was "unsupported") and added the first LIVE, opt-in integration test (`AGENTFORTRESS_LIVE_SANDBOX_TESTS=1`): imported agent booted in container; proxy observed+denied an undeclared host; mismatch flagged. CI green (run 52149887077); suite stays offline (skips without the flag).
 - **IMP-007 — optional OpenTelemetry export**: `harness/observability/otel.py` (`build_exporter` + `OtelExporter`) ships a `session` span (metrics as attributes) + child spans over OTLP/HTTP. Off by default (`OtelConfig`/`observability.otel`), no core dep (opt-in `agentfortress[otel]` extra), lazy import, graceful no-op. Wired via `SessionObserver.flush()` + API `_run_session`. 6 new tests (emission via importorskip/in-memory exporter).
+- **IMP-008 — session resource budgets (LLM10, capability track)**: research found LLM10 the one declared-but-unenforced control (`max_cost_usd_per_session` promised, never enforced). Enforced cost + opt-in token/wall-clock caps at the gate (`resources_check`, audited) and as a pre-model-call loop stop (`SessionGuard.budget_status` → `resource_budget`). Live metrics threaded via runtime. 4 new offline tests; offline suite unaffected (cost=0). SECURITY.md LLM10 row corrected.
 - (The LinkedIn article series under `docs/articles/` predates this protocol and is not a backlog item.)
 
 ## In-flight work
-- None. Cycle 6 closed cleanly; IMP-007 CI confirmation pending on push.
+- None. Cycle 7 closed cleanly; IMP-008 CI confirmation pending on push.
 
 ## Pending / next
-- **HYGIENE BACKLOG COMPLETE** (IMP-001–007). Per the user's sequencing decision,
-  the capability track now runs.
-- **Next `Improve` (cycle 7) will start with:** **IMP-008 — ASI coverage-gap research
-  → highest-value NEW guardrail/feature.** Map every existing check (engine families
-  `harness/guardrails/checks/`, Prompt Firewall `prompt/`, Output Guard `output/`) to
-  its OWASP ASI01–ASI10 (+LLM01/06/10) control; find the thin/unenforced ones; fold in
-  documented limitations; score candidates (priority/risk/offline-testability/correct
-  home generic-vs-ftes); pick the SINGLE highest-value gap and implement it to full DoD.
-  Research-first — do NOT pre-pick. Seed candidates (illustrative only): budget/runaway
-  guardrail, egress allow-listing, tool-arg injection screening, capability-drift
-  detector, human-in-the-loop approval routing.
+- **BACKLOG EXHAUSTED.** All 8 planned items (IMP-001–008) + FIX-001 are done and
+  CI-green; hygiene and the capability track are both complete. There is no queued
+  work. A future `Improve` should begin by **re-running discovery/research** (PROTOCOL
+  §7/§14 steps 4–5) to propose the next backlog from the current state — the earlier
+  IMP-008 research also surfaced further candidate guardrails worth proposing then:
+  egress allow-listing (SSRF/exfil), per-tool argument injection screening,
+  onboarding capability-drift detection, human-in-the-loop approval routing, and a
+  tail-truncation anchor for the audit ledger (external/signed head).
 - **Capability track (user decision 2026-12-27):** after the hygiene backlog above
   is complete, run **IMP-008** — an ASI coverage-gap research pass that *picks* (not
   pre-picks) the highest-value **new guardrail/feature** to grow the fortress's

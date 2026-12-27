@@ -80,3 +80,26 @@ def test_react_respects_step_budget(tmp_path):
     result = agent.run("go")
     assert result.stopped_reason == "budget"
     assert result.steps == 3
+
+
+def test_react_stops_when_resource_budget_exhausted(tmp_path):
+    # LLM10: when the session budget is spent, the loop ends BEFORE any model call.
+    calls = {"n": 0}
+
+    def responder(msgs):
+        calls["n"] += 1
+        return "FINAL: should never be produced"
+
+    agent = ReActAgent(
+        ScriptedLLMClient(responder=responder),
+        GLOBAL_REGISTRY,
+        ToolContext(workspace=tmp_path),
+        base_system_prompt="helper",
+        tool_grants=["read"],
+        step_budget=10,
+        budget_check=lambda: (True, "session cost budget exhausted ($9.99 >= $5.00)"),
+    )
+    result = agent.run("do something expensive")
+    assert result.stopped_reason == "resource_budget"
+    assert "budget exhausted" in result.final
+    assert calls["n"] == 0  # the model was never called — a real stop, not a soft cap

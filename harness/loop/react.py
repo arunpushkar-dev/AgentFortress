@@ -163,6 +163,7 @@ class ReActAgent:
         observer=None,
         prompt_firewall=None,
         output_guard=None,
+        budget_check: Callable[[], tuple[bool, str]] | None = None,
         history: list[Message] | None = None,
     ) -> None:
         self.llm = llm
@@ -181,6 +182,9 @@ class ReActAgent:
         self.prompt_firewall = prompt_firewall
         # The Fortress Output Guard governs the final output before it is released.
         self.output_guard = output_guard
+        # LLM10: a session resource-budget probe, checked before every model call so
+        # a runaway is stopped even if it never calls a tool. None = no budget stop.
+        self.budget_check = budget_check
         system = base_system_prompt + PROTOCOL + build_tool_docs(registry, tool_grants)
         self.messages: list[Message] = [Message("system", system)]
         # Prior conversation turns (user<->assistant) so follow-ups keep context.
@@ -217,6 +221,24 @@ class ReActAgent:
         nudges = 0  # anti-deferral re-prompts given (bounded)
 
         for step in range(1, self.step_budget + 1):
+            # LLM10 budget stop: if the session's cost/token/wall-clock budget is
+            # exhausted, end the turn BEFORE another (costly) model call. The gate
+            # already audits budget denials on tool calls; this halts model-call
+            # runaway too. Fail-safe: a probe error never blocks the loop.
+            if self.budget_check is not None:
+                try:
+                    exhausted, why = self.budget_check()
+                except Exception:  # noqa: BLE001 — a budget-probe error must not stall the loop
+                    exhausted, why = False, ""
+                if exhausted:
+                    yield {
+                        "type": "final",
+                        "step": step,
+                        "content": f"(stopped: session resource budget exhausted — {why})",
+                        "stopped_reason": "resource_budget",
+                    }
+                    return
+
             # Fortress Prompt Firewall: evaluate the prompt BEFORE every model call.
             # A denied/needs-approval prompt is never sent to the model (fail-closed).
             if self.prompt_firewall is not None:

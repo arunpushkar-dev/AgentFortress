@@ -87,7 +87,15 @@ def build_agent(
     profile = settings.guardrail_profiles[fte.guardrail_profile]
 
     engine = GuardrailEngine(ledger=ledger)
-    guard = SessionGuard(engine, profile, fte.manifest.tools.allow, actor=fte.role)
+    # Thread the live session metrics (if an observer is present) into the guard so
+    # LLM10 resource budgets (cost/token/wall-clock) are enforced from real usage.
+    guard = SessionGuard(
+        engine,
+        profile,
+        fte.manifest.tools.allow,
+        actor=fte.role,
+        metrics=getattr(observer, "metrics", None),
+    )
 
     ctx = ToolContext(workspace=workspace)
     ctx.extras["role"] = fte.role
@@ -182,6 +190,7 @@ def build_agent(
         observer=observer,
         prompt_firewall=firewall,  # <- every model call passes through the Prompt Firewall
         output_guard=output_guard,  # <- every FINAL passes through the Output Guard before release
+        budget_check=guard.budget_status,  # <- stop the loop if the LLM10 session budget is spent
         history=conversation_history,  # <- prior conversation turns so follow-ups keep context
     )
     return RunnableAgent(

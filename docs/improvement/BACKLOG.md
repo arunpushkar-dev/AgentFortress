@@ -15,9 +15,9 @@ version-controlled source of truth for the improvement process.
 | Metric | Count |
 |---|---|
 | Total items | 8 |
-| Done | 7 |
+| Done | 8 |
 | In progress / partial | 0 |
-| Proposed (unvalidated) | 1 |
+| Proposed (unvalidated) | 0 |
 | Unplanned defects fixed (CI-caught) | 1 |
 
 ### Sequencing decision (user, 2026-12-27)
@@ -226,27 +226,37 @@ enforcement *inside* it. Hygiene is P1/P2 and release-blocking, so it leads.
 
 ## Capability track (security-feature growth) — gated behind hygiene
 
-### IMP-008 — ASI coverage-gap research → highest-value new guardrail/feature — **P2** — `proposed`
-- **Gap:** Every backlog item to date is infrastructure *around* the fortress (CI,
-  license, supply-chain, secret-scan, audit integrity, sandbox, OTel). None adds a
-  new guardrail or feature *inside* it. The fortress's core value is enforcement,
-  and the design makes a new check first-class ("add a check that abstains on
-  non-matching kinds, append to `DEFAULT_CHECKS`").
-- **Approach (research-first, do not pre-pick):**
-  1. Map every existing check — engine families (`harness/guardrails/checks/`),
-     Prompt Firewall (`prompt/`), Output Guard (`output/`) — to its OWASP **ASI01–ASI10**
-     (+ LLM01/06/10) control; find the **thin/unenforced** controls.
-  2. Fold in **documented limitations** from `docs/*.md` (pre-validated gaps).
-  3. Score candidates by priority / risk / offline-testability / correct home
-     (generic `harness/` vs tenant `ftes/`); pick the **single highest-value** gap
-     and implement it to full DoD as its own cycle.
-- **Seed candidates (illustrative — research decides):** runaway/budget guardrail
-  (resource exhaustion); egress allow-listing (SSRF/exfil); tool-argument injection
-  screening; onboarding capability-drift detector; human-in-the-loop approval
-  routing for `needs_approval`.
-- **Acceptance criteria:** a research note recording the ASI coverage map + the
-  chosen gap with justification; then the chosen guardrail/feature shipped, audited,
-  fail-closed, offline-tested, CI-green.
-- **Dependencies:** **IMP-004, IMP-006, IMP-005, IMP-007 complete first** (user
-  sequencing decision, 2026-12-27). **Risks:** must stay generic in `harness/`;
-  tenant policy stays in config/`ftes/`.
+### IMP-008 — ASI coverage-gap research → highest-value new guardrail — **P2** — `done` ✅
+- **Research (ASI coverage map).** Mapped every engine check to its ASI/LLM control:
+  ASI01 input, ASI02 tools, ASI05 execution, ASI06 memory, ASI07/08 collaboration,
+  ASI09/10 autonomy — all enforced. The gap: **LLM10 (unbounded consumption).**
+  `ResourceRules` *declared* `max_cost_usd_per_session = 5.00` and `docs/SECURITY.md`
+  *claimed* "token/cost/step/wall-clock caps per turn & session", but `resources_check`
+  only capped tool-calls-per-turn — its own docstring deferred cost/token caps "once
+  metrics exist (Phase 8)". Metrics now exist. Highest-value, best-scoped, lowest-risk,
+  generic (`harness/`), offline-testable → **chosen: session resource-budget enforcement.**
+- **Delivered:**
+  - **Enforced budgets.** `ResourceRules` gains `max_tokens_per_session` +
+    `max_wall_clock_s_per_session` (0 = unlimited, opt-in); cost cap now real.
+  - **Gate enforcement (audited).** `EvalContext` carries live
+    `session_cost_usd`/`session_tokens`/`session_elapsed_s`; `resources_check` denies
+    (`LLM10`) a tool call once any budget is spent, via the shared pure
+    `session_budget_exceeded()`.
+  - **Live metrics wired.** `SessionGuard` reads the observer's `Metrics` object (same
+    instance the observer updates) + session start time; `runtime.build_agent` threads it.
+  - **Model-call runaway stopped.** `SessionGuard.budget_status()` (audited once as
+    `resource_budget_stop`) is consulted by the ReAct loop **before every model call**;
+    an exhausted budget ends the turn (`stopped_reason="resource_budget"`) — a real
+    stop, not a soft cap.
+- **Research refs:** OWASP ASI01–ASI10 + LLM10; existing engine check pattern
+  (abstain-by-kind, append to `DEFAULT_CHECKS`).
+- **Acceptance criteria:** ✅ a runaway session is stopped (cost/token/wall-clock);
+  ✅ enforced at the gate AND the loop; ✅ audited; ✅ fail-closed; ✅ stays generic;
+  ✅ offline suite unaffected (offline cost = 0 → no spurious trips).
+- **Validation evidence:** 4 new offline tests (pure helper across all 3 caps +
+  unlimited; engine deny over cost cap; `SessionGuard` deny + audited stop from live
+  metrics; ReAct loop stops before any model call). Full suite green (291); ruff/black
+  clean. `docs/SECURITY.md` LLM10 row corrected to match enforcement.
+- **Dependencies:** IMP-004/5/6/7 (done). **Risks/limitations:** budgets are checked
+  at the gate + per-loop-iteration (not mid-model-call); default cost ceiling $5/session
+  (operator-tunable). Stayed generic in `harness/`; tenant caps live in config.

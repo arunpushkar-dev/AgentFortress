@@ -86,3 +86,53 @@ def test_session_guard_gate_increments_only_on_allow():
     assert ok and guard.tool_calls_this_turn == 1
     ok, reason = guard.gate("bash", {})  # denied (not granted + not allowed)
     assert not ok and guard.tool_calls_this_turn == 1  # not incremented on deny
+
+
+# --------------------------------------------------------------------------- #
+# LLM10 session resource budgets (IMP-008)
+# --------------------------------------------------------------------------- #
+
+
+def test_session_budget_helper_all_caps():
+    from harness.guardrails.checks.resources_check import session_budget_exceeded
+    from harness.guardrails.profiles import ResourceRules
+
+    r = ResourceRules(
+        max_cost_usd_per_session=1.0, max_tokens_per_session=100, max_wall_clock_s_per_session=10.0
+    )
+    assert session_budget_exceeded(r, cost_usd=0.5, tokens=50, elapsed_s=5.0) is None
+    assert "cost" in session_budget_exceeded(r, cost_usd=1.0, tokens=0, elapsed_s=0.0)
+    assert "token" in session_budget_exceeded(r, cost_usd=0.0, tokens=100, elapsed_s=0.0)
+    assert "wall-clock" in session_budget_exceeded(r, cost_usd=0.0, tokens=0, elapsed_s=10.0)
+    # 0 caps mean "unlimited" (opt-in).
+    unlimited = ResourceRules(max_cost_usd_per_session=0.0)
+    assert session_budget_exceeded(unlimited, cost_usd=1e9, tokens=10**9, elapsed_s=1e9) is None
+
+
+def test_engine_denies_over_cost_budget():
+    prof = _profiles()["read-only"]  # cost cap 5.0; 'read' is allowed
+    eng = GuardrailEngine()
+    cap = prof.resources.max_cost_usd_per_session
+    over = EvalContext(session_cost_usd=cap + 1.0)
+    d = eng.evaluate(Action.tool_call("read"), prof, over)
+    assert d.effect == "deny" and d.control == "LLM10" and "cost" in d.reason
+    # Under budget, the same allowed tool is permitted.
+    assert eng.evaluate(Action.tool_call("read"), prof, EvalContext()).effect == "allow"
+
+
+def test_session_guard_enforces_budget_from_live_metrics(tmp_path):
+    prof = _profiles()["read-only"]
+    ledger = AuditLedger(tmp_path / "l.jsonl")
+
+    class _M:  # stand-in for the Component-6 Metrics object the observer updates
+        cost_usd = 9.99
+        tokens_in = 0
+        tokens_out = 0
+
+    guard = SessionGuard(GuardrailEngine(ledger=ledger), prof, ["read"], actor="T", metrics=_M())
+    ok, reason = guard.gate("read", {})  # 'read' is allowed, but budget is spent
+    assert not ok and "cost" in reason
+    exhausted, why = guard.budget_status()
+    assert exhausted and "cost" in why
+    # The stop is audited (once) to the ledger for accountability.
+    assert any(e["type"] == "resource_budget_stop" for e in ledger.read())
