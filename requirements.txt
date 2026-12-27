@@ -8,7 +8,7 @@ typer>=0.12,<1.0
 rich>=13.0
 
 # LLM access (OpenAI-SDK-compatible; one path serves OpenAI/Kimi/Ollama)
-openai>=1.30,<2.0
+openai>=3.76.1,<4.0
 
 # API layer (used from Phase 10; declared now so the image is stable)
 fastapi>=0.110,<1.0
