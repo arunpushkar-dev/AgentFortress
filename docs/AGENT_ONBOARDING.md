@@ -45,9 +45,21 @@ Upload → QUARANTINE (sealed read-only copy) → INTEGRITY (sha256) → INVENTO
 Orchestrated by `controller.ImportController`. Imported code is **never executed**
 during analysis. Dynamic sandbox execution is a pluggable hook
 (`conformance.SandboxValidator`); the default `NullSandboxValidator` performs no
-execution and says so (keeps CI offline). A real runner — e.g. built on
-`harness.environment` Docker sandbox with no prod secrets/db/network/host — plugs
-in without changing the pipeline and never generates modified source.
+execution and says so, which is why the suite and CI stay offline.
+
+A real runner ships: **`sandbox_validator.DockerSandboxValidator`** (opt-in,
+Docker-gated). When an operator requests it (API: `POST /api/agents/{id}/validate`
+with `{"dynamic": true, "network": "observe"|"deny"}`, surfaced in the Import
+wizard), it boots the agent's **sealed, read-only** source in a disposable
+container — `cap_drop=ALL`, `no-new-privileges`, no Docker socket, dummy (never
+production) secrets, CPU/memory/PID/time limits, writes confined to a throwaway
+`/work` — and in `observe` mode routes all egress through `EgressLogProxy`, which
+**logs and denies** every outbound host. It then compares what the agent *did*
+(hosts reached, files written, exit) against what static analysis *declared* and
+flags a `BEHAVIOUR_MISMATCH` (downgrading conformance) on any undeclared egress or
+unexpected write. It never modifies the agent and never changes the pipeline;
+`make_validator(dynamic, network)` selects it per run, else the Null default.
+If Docker is unavailable it degrades gracefully to static-only and says so.
 
 ## Modules
 
@@ -150,8 +162,13 @@ structured audit. Imported repositories are treated as potentially malicious.
 
 ## Known limitations / unsupported
 
-- **Dynamic discovery** (observing real DNS/model/tool/file/process activity) needs
-  a live sandbox runner; the offline default does static conformance only.
+- **Dynamic discovery is opt-in, not default.** Observing real
+  host/file/process/exit activity ships via the Docker-gated
+  `DockerSandboxValidator` (see the pipeline note above), but the **default** is
+  the static-only `NullSandboxValidator` so the suite and CI stay offline and
+  deterministic. An operator enables the live run per validation; with no Docker
+  it degrades gracefully to static. (A live run observes outbound *hosts*, not yet
+  full in-process DNS/model/tool tracing.)
 - **Git URL import** requires a configured, network-permitted fetcher — clone
   locally and import the folder/zip instead.
 - Detection is static heuristics with confidence + evidence; obfuscated or

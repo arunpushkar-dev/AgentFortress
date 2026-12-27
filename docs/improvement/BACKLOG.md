@@ -15,9 +15,9 @@ version-controlled source of truth for the improvement process.
 | Metric | Count |
 |---|---|
 | Total items | 8 |
-| Done | 5 |
+| Done | 6 |
 | In progress / partial | 0 |
-| Proposed (unvalidated) | 3 |
+| Proposed (unvalidated) | 2 |
 | Unplanned defects fixed (CI-caught) | 1 |
 
 ### Sequencing decision (user, 2026-12-27)
@@ -106,12 +106,40 @@ enforcement *inside* it. Hygiene is P1/P2 and release-blocking, so it leads.
   (both path + regex). gitleaks binary version bumped manually (pin + checksum);
   not under Dependabot (it is not a GitHub Action).
 
-### IMP-005 — Real Docker sandbox conformance validator for onboarding — **P2** — `proposed`
-- **Gap:** Onboarding conformance uses `NullSandboxValidator` (static only); dynamic discovery (real DNS/model/tool/file/process activity) is a documented limitation (`docs/AGENT_ONBOARDING.md`).
-- **Proposed:** Implement a Docker-backed `SandboxValidator` (built on `harness.environment`, no prod secrets/db/network/host) as a pluggable hook, keeping CI offline by default.
-- **Justification:** Closes a stated gap; strengthens isolation guarantees (PROTOCOL §16; least privilege, trust boundaries).
-- **Acceptance criteria:** Live validator runs an imported agent in an isolated container with egress control; offline default unchanged; tests remain offline.
-- **Dependencies:** Docker available in the target env. **Risks:** must never run imported code outside the sandbox → fail closed.
+### IMP-005 — Real Docker sandbox conformance validator for onboarding — **P2** — `done` ✅
+- **Verified first (as planned) — premise was stale:** the Docker-backed validator
+  was **already implemented and wired**. `sandbox_validator.DockerSandboxValidator`
+  boots the sealed, read-only source in a disposable container (`cap_drop=ALL`,
+  `no-new-privileges`, no Docker socket, dummy secrets, CPU/mem/PID/time limits,
+  writes confined to `/work`), routes egress through `EgressLogProxy` (logs + denies),
+  compares observed-vs-declared and flags `BEHAVIOUR_MISMATCH`; `make_validator()`
+  selects it; the API (`/api/agents/{id}/validate` `dynamic`+`network`, `/api/sandbox/status`,
+  `run_agent`) exposes it; offline unit tests already covered the pure/degrade paths.
+- **Actual gaps closed:**
+  - **Stale docs corrected** (`docs/AGENT_ONBOARDING.md`): it described the Docker
+    runner as hypothetical ("a real runner … plugs in") and listed dynamic discovery
+    under *"Known limitations / unsupported."* Now documents the shipped, opt-in,
+    Docker-gated validator + its isolation guarantees, and reframes the default as
+    static-only-for-offline-CI (not a missing feature).
+  - **The one missing test — a LIVE integration run.** Every prior test forced
+    Docker *off*; none exercised the real in-container path the acceptance criteria
+    name. Added a `skipif(not docker_available)` test that imports a synthetic agent
+    (which reaches a **runtime-constructed, therefore undeclared** host), runs dynamic
+    validation, and asserts the container ran, the egress proxy observed + denied the
+    undeclared host, and `behaviour_mismatch` was reported. Skipped with no Docker →
+    CI/suite stay offline.
+- **Justification:** Strengthens isolation guarantees (PROTOCOL §16; least privilege,
+  trust boundaries); makes the docs trustworthy; proves the live path works.
+- **Acceptance criteria:** ✅ live validator runs an imported agent in an isolated
+  container with egress control; ✅ offline default unchanged; ✅ tests remain offline
+  (live test skipped without Docker).
+- **Validation evidence:** live test **passed in 6.75s** on a real Docker daemon
+  (agent booted, `dynamic_performed=True`, proxy observed+denied
+  `undeclared.agentfortress.test`, mismatch flagged); **full suite green** (287 with
+  Docker up; the live test skips otherwise); ruff/black clean.
+- **Dependencies:** Docker available (live path only). **Risks/limitations:** imported
+  code only ever runs inside the locked-down container, never on the host; a live run
+  observes outbound *hosts*, not yet full in-process DNS/model/tool tracing.
 
 ### IMP-006 — Tamper-evident audit ledger (hash chaining) — **P2** — `done` ✅
 - **Verified first (as planned):** `harness/observability/audit.py` was append-only

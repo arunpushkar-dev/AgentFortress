@@ -7,6 +7,13 @@ this project is pre-1.0 and versioning is not yet tagged.
 ## [Unreleased]
 
 ### Added
+- **IMP-005 — Docker sandbox conformance validator (verify-first).** The
+  Docker-gated `DockerSandboxValidator` (sealed read-only source, `cap_drop=ALL`,
+  no-new-privileges, no Docker socket, resource limits, `EgressLogProxy` logs+denies)
+  was found already implemented and wired — so this closed the real gaps: corrected
+  stale `docs/AGENT_ONBOARDING.md` (it was listed "unsupported"), and added the first
+  **live** integration test (skip-guarded on Docker) exercising the in-container run
+  + egress control. Live run validated end-to-end (6.75s); suite stays offline.
 - **IMP-006 — tamper-evident audit ledger (ASI10).** Every ledger record is now
   hash-chained (`prev` + SHA-256 `hash`), so any post-hoc edit, reorder, or
   mid-history deletion is detectable. New `AuditLedger.verify()` / `verify_records()`

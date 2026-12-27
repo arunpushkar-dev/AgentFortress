@@ -721,6 +721,63 @@ def test_api_sandbox_status_and_validate_fallback():
     assert r["validation"].get("dynamic_performed") in (False, True)
 
 
+def _docker_up() -> bool:
+    from harness.onboarding.sandbox_validator import docker_available
+
+    return docker_available()[0]
+
+
+@pytest.mark.skipif(not _docker_up(), reason="live dynamic sandbox needs a running Docker daemon")
+def test_dynamic_validation_runs_agent_in_sandbox_with_egress_control():
+    """Live, Docker-gated: actually BOOT an imported agent in the sandbox and
+    confirm the isolation/observation machinery works end-to-end — (a) the
+    container ran, (b) the egress proxy OBSERVED (and denied) an *undeclared* host
+    the agent tried to reach, and (c) that mismatch is reported for review.
+
+    Skipped whenever Docker is absent, so CI and the default suite stay offline.
+    This is the one path the hermetic tests cannot cover (they force Docker off);
+    it exercises the real in-container run the acceptance criteria call for.
+    """
+    from fastapi.testclient import TestClient
+
+    from api.main import app
+
+    client = TestClient(app)
+    # The agent builds its target host AT RUNTIME (string concatenation) so static
+    # analysis cannot see a URL literal and therefore cannot "declare" it — which
+    # guarantees it surfaces as an *undeclared* destination when observed live.
+    app_py = (
+        "import urllib.request\n"
+        "open('wrote_during_run.txt', 'w').write('x')\n"
+        "host = 'undeclared' + '.agentfortress' + '.test'\n"
+        "try:\n"
+        "    urllib.request.urlopen('http://' + host + '/ping', timeout=3)\n"
+        "except Exception:\n"
+        "    pass\n"
+        "print('agent ran')\n"
+    )
+    data = _zip_from({"app.py": app_py, "requirements.txt": "\n"})
+    aid = client.post(
+        "/api/agents/import",
+        files={"file": ("a.zip", data, "application/zip")},
+        data={"agent_id": "liveval"},
+    ).json()["agent_id"]
+    client.post(
+        f"/api/agents/{aid}/approve", json={"enabled_skills": [], "approved_capabilities": []}
+    )
+    r = client.post(
+        f"/api/agents/{aid}/validate", json={"dynamic": True, "network": "observe"}
+    ).json()
+    v = r["validation"]
+    assert v["dynamic_performed"] is True  # the container actually ran
+    obs = v.get("observations", {})
+    # Egress control: the proxy logged the host the agent tried to reach (then denied it),
+    # even though it was never statically declared.
+    assert any("agentfortress.test" in h for h in obs.get("observed_destinations", []))
+    assert "undeclared.agentfortress.test" in obs.get("new_destinations", [])
+    assert obs.get("behaviour_mismatch") is True  # undeclared egress → flagged for review
+
+
 def test_api_delete_imported_agent_end_to_end():
     from fastapi.testclient import TestClient
 
