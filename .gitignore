@@ -28,6 +28,9 @@ Thumbs.db
 # MS Office lock/owner temp files
 ~$*
 
+# Local working document — never commit
+AgentFortress.docx
+
 # Web build artifacts
 web/node_modules/
 web/dist/
