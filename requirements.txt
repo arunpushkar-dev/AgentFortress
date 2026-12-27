@@ -11,7 +11,7 @@ rich>=13.0
 openai>=1.30,<2.0
 
 # API layer (used from Phase 10; declared now so the image is stable)
-fastapi>=0.110,<1.0
+fastapi>=0.168.4,<1.0
 uvicorn[standard]>=0.29
 python-multipart>=0.0.18,<0.1   # required by FastAPI Form/UploadFile (/api/agents/import); >=0.0.18 clears GHSA DoS advisory
 
