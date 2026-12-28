@@ -1,6 +1,6 @@
 # --- AgentFortress control-plane dependencies (pinned for supply-chain safety, ASI04) ---
 # Core config & validation
-pydantic>=2.6,<3.0
+pydantic>=2.14.4,<3.0
 PyYAML>=6.0,<7.0
 
 # CLI
