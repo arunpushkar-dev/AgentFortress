@@ -7,9 +7,9 @@ this before stopping, approaching context limits, or any interruption. On the ne
 ---
 
 - **Last updated:** 2027-01-02
-- **Current stage:** Cycle 8 complete. **IMP-001–009 ✅ + FIX-001 ✅.** Cycle 8 ran fresh discovery (backlog was exhausted) → picked + shipped **IMP-009 — network egress enforcement (LLM02: exfiltration & SSRF)**, the third leg of the lethal trifecta. CI-confirmed green.
+- **Current stage:** Cycle 9 complete (local). **IMP-001–010 ✅ + FIX-001/002 ✅.** Cycle 9 shipped **IMP-010 — per-tool argument screening (ASI02)** and fixed **FIX-002** (a ruff failure the landing-page commit left on CI). Local validation green; **CI confirmation pending** for the IMP-010 push.
 - **Repo / source of truth:** https://github.com/arunpushkar-dev/AgentFortress (public, `main`)
-- **Last stable checkpoint (commit):** `c9ff180` (IMP-009). CI-confirmed **green** — run 53250868546: quality 3.11/3.12 ✅, pip-audit ✅, gitleaks ✅. (Prior: `a772354`/IMP-008, run 52152025718.)
+- **Last stable checkpoint (commit):** `c9ff180` (IMP-009), CI-green (run 53250868546). NOTE: the later landing-page commit `f30f75b` went **red** on CI (ruff F841 in a docs helper) — fixed by FIX-002 in the IMP-010 commit; awaiting that run's green.
 
 ## Completed improvements
 - **IMP-001 — CI pipeline & Dependabot** (`57e6a81`, prereq `8a5f27a`). Validated green: run 52059285018.
@@ -22,24 +22,26 @@ this before stopping, approaching context limits, or any interruption. On the ne
 - **IMP-007 — optional OpenTelemetry export**: `harness/observability/otel.py` (`build_exporter` + `OtelExporter`) ships a `session` span (metrics as attributes) + child spans over OTLP/HTTP. Off by default (`OtelConfig`/`observability.otel`), no core dep (opt-in `agentfortress[otel]` extra), lazy import, graceful no-op. Wired via `SessionObserver.flush()` + API `_run_session`. 6 new tests (emission via importorskip/in-memory exporter).
 - **IMP-008 — session resource budgets (LLM10, capability track)**: research found LLM10 the one declared-but-unenforced control (`max_cost_usd_per_session` promised, never enforced). Enforced cost + opt-in token/wall-clock caps at the gate (`resources_check`, audited) and as a pre-model-call loop stop (`SessionGuard.budget_status` → `resource_budget`). Live metrics threaded via runtime. 4 new offline tests; offline suite unaffected (cost=0). SECURITY.md LLM10 row corrected.
 - **IMP-009 — network egress enforcement (LLM02: exfiltration & SSRF, capability track)**: cycle-8 fresh research (OWASP Agentic Top 10 2026, CSA Muse egress-bypass note) flagged egress as a first-class security boundary. Verify-first found `execution.network_egress` declared in every profile + configured in all three shipped profiles but enforced ONLY in the onboarding sandbox, never at the running fortress's engine (`http_get` was "egress-gated later"). New `guardrails/checks/network_check.py` (appended to `DEFAULT_CHECKS`) enforces `deny`/`allowlist`/`scope-only` at the gate on tool-call + sandbox-URL destinations; default-deny, fail-closed, abstains on non-networked actions. Authorized scope threaded from `ScopeStore` via `SessionGuard`. 7 new offline tests; full suite 296 passed / 2 skipped; demo re-run green. SECURITY.md LLM02 row updated. Residual (documented): destination policy ≠ content inspection → layers with the Output Guard + sandbox proxy.
-- (The LinkedIn article series under `docs/articles/` predates this protocol and is not a backlog item. Article 4 — the Output Guard — was added this session alongside 1–3.)
+- **IMP-010 — per-tool argument screening (ASI02/LLM06, capability track)**: verify-first found `tools.per_tool_arg_validation` declared in every profile but read by no check — `tools_check` gated *which* tool runs, nothing gated argument *content* (registry `validate_args` is schema-only, post-gate). New `guardrails/checks/tool_args_check.py` (in `DEFAULT_CHECKS`) screens tool-call args at the gate when the flag is on: control/NUL bytes (any arg), path traversal/absolute/home/UNC paths (path-typed keys), oversize (>100k chars); recurses nested dict/list; fail-closed; abstains when off / non-tool-call / clean. 7 new offline tests; suite 303 passed/2 skipped; demo green. SECURITY.md ASI02 row updated.
+- (The LinkedIn article series under `docs/articles/` predates this protocol and is not a backlog item. Article 4 — the Output Guard — was added this session alongside 1–3. The GitHub landing page / README was redesigned this session for a CEO-level audience with light-pastel graphics under `docs/assets/landing/`.)
 
 ## In-flight work
-- None. IMP-009 CI-confirmed green (run 53250868546). (Non-protocol parallel task this
-  session: the GitHub **landing page (README) was redesigned** for a CEO-level audience
-  with new light-pastel enterprise graphics under `docs/assets/landing/`.)
+- **IMP-010 + FIX-002 pushed; CI confirmation pending.** Local validation complete (303
+  passed / 2 skipped, ruff/black clean tree-wide, demo green). Awaiting the GitHub Actions
+  run to confirm green (it also clears the red `f30f75b` landing-page run), then a
+  checkpoint-note commit.
 
 ## Pending / next
 - **Next `Improve` — continue the capability track via fresh discovery.** IMP-009
-  closed the exfiltration leg; the standing candidate list for the next coverage-gap
-  pick (re-research before choosing): **per-tool argument injection screening**
-  (ASI02 — validate/deny dangerous tool arguments, e.g. path traversal, SSRF-in-args
-  beyond host, command injection); onboarding **capability-drift detection**
-  (re-inventory an imported agent and alert on new capabilities vs the sealed
-  baseline); **human-in-the-loop approval routing** (surface `needs_approval`
-  decisions to an operator queue end-to-end); **audit-ledger tail-truncation anchor**
-  (external/signed head to close IMP-006's documented residual). Re-run PROTOCOL
-  §14 steps 4–5 to validate/re-prioritise before implementing.
+  closed the exfiltration leg; IMP-010 closed tool-argument screening. Remaining
+  standing candidates for the next coverage-gap pick (re-research before choosing):
+  onboarding **capability-drift detection** (re-inventory an imported agent and alert
+  on new capabilities vs the sealed baseline); **human-in-the-loop approval routing**
+  (surface `needs_approval` decisions to an operator queue end-to-end); **audit-ledger
+  tail-truncation anchor** (external/signed head to close IMP-006's documented
+  residual); optional **per-tool content denylist config** (extend IMP-010 with
+  operator-defined, tenant-side argument patterns). Re-run PROTOCOL §14 steps 4–5 to
+  validate/re-prioritise before implementing.
 - **Blocked:** none. (IMP-002 LICENSE resolved: BSL 1.1, anti-competition grant.)
 
 ## Key decisions / notes

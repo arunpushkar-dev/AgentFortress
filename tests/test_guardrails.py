@@ -258,3 +258,113 @@ def test_session_guard_enforces_egress_end_to_end():
     # a different host is still denied even with a scope authorized
     denied, _ = in_scope.gate("http_get", {"url": "https://evil.tld"})
     assert not denied
+
+
+# --------------------------------------------------------------------------- #
+# ASI02 tool-argument screening (IMP-010)
+# --------------------------------------------------------------------------- #
+
+
+def _tool_args_profile(per_tool_arg_validation=True):
+    from harness.guardrails.profiles import GuardrailProfile, ToolRules
+
+    return GuardrailProfile(
+        name="args-test", tools=ToolRules(per_tool_arg_validation=per_tool_arg_validation)
+    )
+
+
+def test_tool_args_denies_path_traversal():
+    from harness.guardrails.checks import tool_args_check
+
+    prof = _tool_args_profile()
+    d = tool_args_check.check(
+        Action.tool_call("read", {"path": "../../etc/passwd"}), prof, EvalContext()
+    )
+    assert d.effect == "deny" and d.control == "ASI02" and "traversal" in d.reason
+
+
+def test_tool_args_denies_absolute_path():
+    from harness.guardrails.checks import tool_args_check
+
+    prof = _tool_args_profile()
+    assert (
+        tool_args_check.check(
+            Action.tool_call("write", {"path": "/etc/cron.d/x", "content": "y"}),
+            prof,
+            EvalContext(),
+        ).effect
+        == "deny"
+    )
+    assert (
+        tool_args_check.check(
+            Action.tool_call("write", {"path": "C:\\\\Windows\\\\x"}), prof, EvalContext()
+        ).effect
+        == "deny"
+    )
+
+
+def test_tool_args_denies_control_bytes_in_any_arg():
+    from harness.guardrails.checks import tool_args_check
+
+    prof = _tool_args_profile()
+    d = tool_args_check.check(
+        Action.tool_call("write", {"path": "ok.txt", "content": "a\x00b"}), prof, EvalContext()
+    )
+    assert d.effect == "deny" and "control" in d.reason
+
+
+def test_tool_args_denies_oversize_arg():
+    from harness.guardrails.checks import tool_args_check
+
+    prof = _tool_args_profile()
+    huge = "x" * 100_001
+    assert (
+        tool_args_check.check(
+            Action.tool_call("write", {"path": "ok.txt", "content": huge}), prof, EvalContext()
+        ).effect
+        == "deny"
+    )
+
+
+def test_tool_args_allows_clean_args_including_multiline_and_dotted_names():
+    from harness.guardrails.checks import tool_args_check
+
+    prof = _tool_args_profile()
+    # relative path, multi-line content, and a dotted filename are all legitimate
+    d = tool_args_check.check(
+        Action.tool_call("write", {"path": "reports/a..b.md", "content": "line1\nline2\tX"}),
+        prof,
+        EvalContext(),
+    )
+    assert d.effect == "allow"
+    # nested structures are screened too (list items inherit the key)
+    ok = tool_args_check.check(
+        Action.tool_call("read", {"paths": ["a.txt", "sub/b.txt"]}), prof, EvalContext()
+    )
+    assert ok.effect == "allow"
+    bad = tool_args_check.check(
+        Action.tool_call("read", {"paths": ["a.txt", "../escape"]}), prof, EvalContext()
+    )
+    assert bad.effect == "deny"
+
+
+def test_tool_args_abstains_when_disabled_or_non_tool_call():
+    from harness.guardrails.checks import tool_args_check
+
+    off = _tool_args_profile(per_tool_arg_validation=False)
+    assert (
+        tool_args_check.check(Action.tool_call("read", {"path": "../x"}), off, EvalContext())
+        is None
+    )
+    on = _tool_args_profile()
+    assert tool_args_check.check(Action(kind="memory_write", text="x"), on, EvalContext()) is None
+
+
+def test_tool_args_enforced_end_to_end_via_gate():
+    # read-only allows 'write'; a traversal path must be denied at the gate (ASI02).
+    prof = _profiles()["read-only"]
+    guard = SessionGuard(GuardrailEngine(), prof, ["read", "write"])
+    ok, _ = guard.gate("write", {"path": "notes.md", "content": "hello"})
+    assert ok
+    denied, reason = guard.gate("write", {"path": "../../secrets.env", "content": "x"})
+    assert not denied and "traversal" in reason

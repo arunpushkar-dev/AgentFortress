@@ -25,6 +25,7 @@ from harness.guardrails.checks import (
     memory_check,
     network_check,
     resources_check,
+    tool_args_check,
     tools_check,
 )
 from harness.guardrails.profiles import GuardrailProfile
@@ -42,6 +43,7 @@ Check = Callable[[Action, GuardrailProfile, EvalContext], Decision | None]
 #   Network egress (LLM02): data exfiltration & SSRF on outbound calls
 DEFAULT_CHECKS: list[Check] = [
     tools_check.check,
+    tool_args_check.check,
     resources_check.check,
     input_check.check,
     execution_check.check,

@@ -14,11 +14,11 @@ version-controlled source of truth for the improvement process.
 
 | Metric | Count |
 |---|---|
-| Total items | 9 |
-| Done | 9 |
+| Total items | 10 |
+| Done | 10 |
 | In progress / partial | 0 |
 | Proposed (unvalidated) | 0 |
-| Unplanned defects fixed (CI-caught) | 1 |
+| Unplanned defects fixed (CI-caught) | 2 |
 
 ### Sequencing decision (user, 2026-12-27)
 
@@ -184,6 +184,19 @@ enforcement *inside* it. Hygiene is P1/P2 and release-blocking, so it leads.
 
 ## Unplanned defects fixed (surfaced during the cycle)
 
+### FIX-002 — Lint failure in the landing-page generator — `done` ✅
+- **Found by:** CI on the landing-page/README commit (`f30f75b`) — `ruff` F841
+  ("local variable `rows` assigned but never used") in
+  `docs/assets/landing/_generate.py`, which reddened the `quality` job.
+- **Root cause:** the generator script (committed as the source for the README
+  graphics) carried an unused `rows` from the grid layout; `ruff check .` covers
+  `docs/`, so committed helper scripts are held to the same bar as `harness/`.
+- **Fix:** drop the unused variable (`cols, rows = 3, 2` → `cols = 3`) + `black`.
+  Landed in the IMP-010 commit.
+- **Note:** reinforces that *every* committed `.py` (docs helpers included) must pass
+  the gates locally before pushing — run `ruff`/`black` on the whole tree, not just
+  the feature files.
+
 ### FIX-001 — Missing runtime dependency `python-multipart` — `done` ✅
 - **Found by:** IMP-001 CI, on its 2nd run (non-deterministic: present via transitive/cache on run 1, absent on run 2) — `tests/test_api.py` failed at collection with `RuntimeError: Form data requires "python-multipart"`.
 - **Root cause:** `api/main.py` uses FastAPI `File`/`Form`/`UploadFile` (`/api/agents/import`) but `python-multipart` was never declared in `requirements.txt`.
@@ -312,3 +325,36 @@ enforcement *inside* it. Hygiene is P1/P2 and release-blocking, so it leads.
   documented in the check); bare hosts inside arbitrary shell commands are left to the
   sandbox egress proxy (only scheme-URLs are gated at the engine); authorized scope is
   read at build time (a bounded session).
+
+### IMP-010 — Per-tool argument screening (ASI02 / LLM06) — **P1** — `done` ✅
+- **Research (cycle 9, 2027-01-02).** Standing shortlist from IMP-009 flagged per-tool
+  argument screening as the strongest next pick: same proven "declared-but-unenforced"
+  pattern, ASI02 (high exposure), generic + offline-testable.
+- **Verify-first — declared-but-unenforced.** `ToolRules.per_tool_arg_validation` (`True`
+  in every shipped profile) was read by **no** guardrail check. `tools_check` gates
+  *which* tool may run; nothing gated the argument *content*. The only `validate_args`
+  (`tools/registry.py`) is the tool's own schema/type check (unknown/required args),
+  post-gate — not a security screen, and not in the engine.
+- **Delivered:** `harness/guardrails/checks/tool_args_check.py` (appended to
+  `DEFAULT_CHECKS`) screens tool-call arguments in code at the gate, gated on
+  `per_tool_arg_validation`. **Structural/generic only** (tenant content denylists stay
+  in config, per the harness/tenant split): control/NUL bytes in any string arg; path
+  traversal / absolute / home / UNC paths on path-typed keys (workspace-escape attempts);
+  a single arg over a 100 000-char cap. Recurses nested dict/list args (list items
+  inherit the parent key). Fail-closed deny; abstains when the flag is off, on
+  non-tool-calls, and on clean args. Defence in depth — the file tools also refuse
+  escapes, but this denies + audits the attempt a layer earlier.
+- **Research refs:** OWASP ASI02 (tool misuse) / LLM06 (excessive agency); path-traversal
+  & argument-injection hardening; the existing engine check pattern.
+- **Acceptance criteria:** ✅ traversal/absolute/UNC path args denied; ✅ control/NUL bytes
+  denied in any arg; ✅ oversize denied; ✅ clean args (relative paths, multi-line content,
+  dotted filenames, nested lists) allowed — no false positives; ✅ respects the
+  `per_tool_arg_validation` off switch; ✅ audited; ✅ generic in `harness/`; ✅ offline
+  suite + demo unaffected.
+- **Validation evidence:** 7 new offline tests (traversal, absolute+Windows drive,
+  control bytes, oversize, clean-incl-nested, abstain-when-off/non-tool-call, **end-to-end
+  gate**). Full suite **303 passed, 2 skipped**; ruff/black clean; offline `demo` green
+  (relative paths pass the screen). `docs/SECURITY.md` ASI02 row updated.
+- **Dependencies:** IMP-009. **Risks/limitations:** structural screening only — specific
+  content denylists (e.g. per-tool regex policy) remain a possible config-side extension;
+  shell command-injection stays `execution_check`'s + the sandbox's domain.

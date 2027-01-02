@@ -30,7 +30,7 @@ constraints are enforced in **code**, never merely requested in a prompt.
 | Risk | Control in AgentFortress | Where in code |
 |------|--------------------------|---------------|
 | ASI01 Goal Hijack / LLM01 Injection | input filters, untrusted-instruction stripping, size cap, intent injected for drift reference | `context/sanitize.py`, `guardrails/checks/input_check.py` |
-| ASI02 Tool Misuse / LLM06 Excessive Agency | per-FTE tool allow-list (least agency) + profile allow/deny (deny wins), per-tool arg validation | `guardrails/checks/tools_check.py`, `tools/registry.py` |
+| ASI02 Tool Misuse / LLM06 Excessive Agency | per-FTE tool allow-list (least agency) + profile allow/deny (deny wins); **argument screening** — control/NUL bytes, path traversal / absolute paths on path-typed args, and oversize args are denied at the gate (`per_tool_arg_validation`) before the tool runs | `guardrails/checks/tools_check.py`, `guardrails/checks/tool_args_check.py`, `tools/registry.py` |
 | ASI03 Identity & Privilege Abuse | no host-credential inheritance, scoped identities, keys read from env by name only | `guardrails/profiles.py` (identity block), `config.py` |
 | ASI04 Supply Chain | pinned deps, `apiVersion`/`kind` gate on manifests, import validation before copy | `requirements.txt`, `fte/manifest.py`, `cli.py fte import` |
 | ASI05 Unexpected Code Execution (RCE) | sandbox-required, shell allow/deny (deny wins), disposable Docker sandbox, egress control | `environment/sandbox.py`, `guardrails/checks/execution_check.py` |

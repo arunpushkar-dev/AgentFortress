@@ -7,6 +7,16 @@ this project is pre-1.0 and versioning is not yet tagged.
 ## [Unreleased]
 
 ### Added
+- **IMP-010 — per-tool argument screening (ASI02; capability track).** Activated the
+  `tools.per_tool_arg_validation` flag every profile declared but nothing read:
+  `tools_check` gates *which* tool runs, and now `guardrails/checks/tool_args_check.py`
+  (appended to `DEFAULT_CHECKS`) gates *what is passed to it* — in code, at the gate,
+  before the tool runs. Structural/generic screening (tenant content patterns stay in
+  config): control/NUL bytes in any string arg, path traversal / absolute / home / UNC
+  paths on path-typed args (workspace-escape attempts), and oversized args are denied
+  (fail-closed, audited). Abstains when the flag is off, on non-tool-calls, and on clean
+  args. 7 new offline tests; full suite 303 passed / 2 skipped; demo green (relative
+  paths pass). `docs/SECURITY.md` ASI02 row updated.
 - **IMP-009 — network egress enforcement (LLM02 — exfiltration & SSRF; capability
   track).** Closed the exfiltration leg of the "lethal trifecta": the
   `execution.network_egress` policy every profile already declared (and all three
@@ -75,6 +85,9 @@ this project is pre-1.0 and versioning is not yet tagged.
   guardrail engine, prompt firewall).
 
 ### Fixed
+- **FIX-002:** removed an unused variable (`rows`) in `docs/assets/landing/_generate.py`
+  that failed `ruff` (F841) and reddened CI on the landing-page commit (`f30f75b`).
+  Fixed in the IMP-010 commit; surfaced the value of `ruff check .` covering `docs/`.
 - **FIX-001:** declare `python-multipart` (>=0.0.18) — a real runtime dependency of
   the FastAPI upload endpoint that was undeclared, causing non-deterministic CI
   failures (caught by IMP-001). (`e1f9368`)
