@@ -9,7 +9,7 @@ this before stopping, approaching context limits, or any interruption. On the ne
 - **Last updated:** 2027-01-02
 - **Current stage:** Cycle 13 complete. **IMP-001–010 ✅ + FIX-001/002 ✅; IMP-011 slices 1–3 ✅; IMP-012 ✅.** Cycle 13 shipped **IMP-011 slice 3 — adopt-an-agent-update path (stage → review → apply + carry-forward + rollback)**: versioned sealed storage (live `original/` + archived `versions/<seq>/`) + `staging/`; `ImportController.stage_update()` / `apply_update()` / `list_versions()` / `rollback()`; deny-by-default governance carry-forward (unchanged approvals carry over, drift-added items never auto-approved), fail-closed apply (widening refused without `acknowledge_drift`), prior version archived byte-identical for rollback; imported source never modified; all audited; API `POST /update`, `POST /update/apply`, `GET /versions`, `POST /rollback`. CI-confirmed green.
 - **Repo / source of truth:** https://github.com/arunpushkar-dev/AgentFortress (public, `main`)
-- **Last stable checkpoint (commit):** (pending CI) IMP-011 slice 3. Prior stable: `b580831` (IMP-011 slice 2, run 53265104074: quality 3.11/3.12 ✅, pip-audit ✅, gitleaks ✅); `4f8876d`/IMP-012, run 53258490012; HLD diagrams `2640d53`, docs-only.
+- **Last stable checkpoint (commit):** `e61c9ee` (IMP-011 slice 3). CI-confirmed **green** — run 53268843801: lint·format·tests 3.11 ✅, 3.12 ✅, pip-audit ✅, gitleaks ✅. (Prior: `b580831`/IMP-011 slice 2, run 53265104074; `4f8876d`/IMP-012, run 53258490012; HLD `2640d53`, docs-only.)
 
 ## Completed improvements
 - **IMP-001 — CI pipeline & Dependabot** (`57e6a81`, prereq `8a5f27a`). Validated green: run 52059285018.
@@ -69,8 +69,7 @@ this before stopping, approaching context limits, or any interruption. On the ne
 - (The LinkedIn article series under `docs/articles/` predates this protocol and is not a backlog item. Article 4 — the Output Guard — was added this session alongside 1–3. The GitHub landing page / README was redesigned this session for a CEO-level audience with light-pastel graphics under `docs/assets/landing/`.)
 
 ## In-flight work
-- None. IMP-011 slice 3 implemented + validated locally (339 passed/2 skipped, 31 evals
-  green, ruff/black clean); commit + CI poll pending.
+- None. IMP-011 slice 3 (`e61c9ee`) CI-confirmed green (run 53268843801).
 
 ## Pending / next
 - **IMP-011 — remaining slices (P1, in-progress).** Slice 1 (Antigravity analyzer +
