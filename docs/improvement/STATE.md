@@ -7,9 +7,9 @@ this before stopping, approaching context limits, or any interruption. On the ne
 ---
 
 - **Last updated:** 2027-01-02
-- **Current stage:** Cycle 11 in progress. **IMP-001–010 ✅ + FIX-001/002 ✅; IMP-011 slice 1 ✅; IMP-012 ✅.** Cycle 11 shipped **IMP-012 — the comprehensive Evaluation (Evals) framework + a mandatory protocol acceptance gate** (user request): four categories (common / improvement-specific / regression / cross-improvement), a `regression_ok` gate that rejects any change regressing an established guarantee, traceable per-improvement coverage, and PROTOCOL §10a making evals mandatory in the Definition of Done. Local validation green (324 passed / 2 skipped; 29 evals all green; ruff + black clean); commit/push + CI confirmation pending.
+- **Current stage:** Cycle 11 complete. **IMP-001–010 ✅ + FIX-001/002 ✅; IMP-011 slice 1 ✅; IMP-012 ✅.** Cycle 11 shipped **IMP-012 — the comprehensive Evaluation (Evals) framework + a mandatory protocol acceptance gate** (user request): four categories (common / improvement-specific / regression / cross-improvement), a `regression_ok` gate that rejects any change regressing an established guarantee, traceable per-improvement coverage, and PROTOCOL §10a making evals mandatory in the Definition of Done. CI-confirmed green.
 - **Repo / source of truth:** https://github.com/arunpushkar-dev/AgentFortress (public, `main`)
-- **Last stable checkpoint (commit):** `ee04af7` (IMP-011 slice 1). CI-confirmed **green** — run 53256714790: quality 3.11/3.12 ✅, pip-audit ✅, gitleaks ✅. (Prior: `f9059bb`/IMP-010+FIX-002, run 53252996084; `c9ff180`/IMP-009, run 53250868546.) The IMP-012 commit that follows is not yet CI-confirmed.
+- **Last stable checkpoint (commit):** `4f8876d` (IMP-012). CI-confirmed **green** — run 53258490012: quality 3.11/3.12 ✅, pip-audit ✅, gitleaks ✅. (Prior: `ee04af7`/IMP-011 slice 1, run 53256714790; `f9059bb`/IMP-010+FIX-002, run 53252996084.)
 
 ## Completed improvements
 - **IMP-001 — CI pipeline & Dependabot** (`57e6a81`, prereq `8a5f27a`). Validated green: run 52059285018.
@@ -42,9 +42,8 @@ this before stopping, approaching context limits, or any interruption. On the ne
 - (The LinkedIn article series under `docs/articles/` predates this protocol and is not a backlog item. Article 4 — the Output Guard — was added this session alongside 1–3. The GitHub landing page / README was redesigned this session for a CEO-level audience with light-pastel graphics under `docs/assets/landing/`.)
 
 ## In-flight work
-- **IMP-012** (Evals framework + protocol gate): local validation green; commit/push +
-  CI confirmation pending. IMP-011 slice 1 (`ee04af7`) already CI-confirmed green (run
-  53256714790).
+- None. IMP-012 (`4f8876d`) CI-confirmed green (run 53258490012); IMP-011 slice 1
+  (`ee04af7`) CI-confirmed green (run 53256714790).
 
 ## Pending / next
 - **IMP-011 — remaining slices (P1, in-progress).** Slice 1 (Antigravity analyzer +
