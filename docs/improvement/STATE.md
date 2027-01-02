@@ -7,9 +7,9 @@ this before stopping, approaching context limits, or any interruption. On the ne
 ---
 
 - **Last updated:** 2027-01-02
-- **Current stage:** Cycle 8 complete (local). **IMP-001–009 ✅ + FIX-001 ✅.** Cycle 8 ran fresh discovery (backlog was exhausted) → picked + shipped **IMP-009 — network egress enforcement (LLM02: exfiltration & SSRF)**, the third leg of the lethal trifecta. Local validation green; **CI confirmation pending** (see below).
+- **Current stage:** Cycle 8 complete. **IMP-001–009 ✅ + FIX-001 ✅.** Cycle 8 ran fresh discovery (backlog was exhausted) → picked + shipped **IMP-009 — network egress enforcement (LLM02: exfiltration & SSRF)**, the third leg of the lethal trifecta. CI-confirmed green.
 - **Repo / source of truth:** https://github.com/arunpushkar-dev/AgentFortress (public, `main`)
-- **Last stable checkpoint (commit):** `a772354` (IMP-008), CI-green (run 52152025718). IMP-009 committed this cycle; awaiting CI green for the next checkpoint note.
+- **Last stable checkpoint (commit):** `c9ff180` (IMP-009). CI-confirmed **green** — run 53250868546: quality 3.11/3.12 ✅, pip-audit ✅, gitleaks ✅. (Prior: `a772354`/IMP-008, run 52152025718.)
 
 ## Completed improvements
 - **IMP-001 — CI pipeline & Dependabot** (`57e6a81`, prereq `8a5f27a`). Validated green: run 52059285018.
@@ -25,10 +25,9 @@ this before stopping, approaching context limits, or any interruption. On the ne
 - (The LinkedIn article series under `docs/articles/` predates this protocol and is not a backlog item. Article 4 — the Output Guard — was added this session alongside 1–3.)
 
 ## In-flight work
-- **IMP-009 pushed; CI confirmation pending.** Local validation complete (full suite
-  296/2-skip green, ruff/black clean, demo green). Awaiting the GitHub Actions run to
-  confirm green on py3.11/3.12 + pip-audit + gitleaks, then a checkpoint-note commit
-  (same pattern as prior cycles' `5ddb16e`).
+- None. IMP-009 CI-confirmed green (run 53250868546). (Non-protocol parallel task this
+  session: the GitHub **landing page (README) was redesigned** for a CEO-level audience
+  with new light-pastel enterprise graphics under `docs/assets/landing/`.)
 
 ## Pending / next
 - **Next `Improve` — continue the capability track via fresh discovery.** IMP-009
