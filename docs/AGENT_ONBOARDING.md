@@ -9,6 +9,36 @@ The engine lives in [`harness/onboarding/`](../harness/onboarding) (generic
 fortress machinery — no tenant/domain logic), is surfaced over HTTP by
 `api/main.py`, and is driven from the **Import Agent** wizard in the dashboard.
 
+## Foundational requirement: Platform & Framework Independence
+
+AgentFortress must import, integrate, and govern an AI agent **regardless of the
+platform, framework, or technology stack it was built on** — Claude Code, OpenAI
+Codex, Google Antigravity, LangChain, LangGraph, and whatever comes next. This is a
+**permanent architectural principle** of the project (see
+[`improvement/PROTOCOL.md`](improvement/PROTOCOL.md) §16a), not a feature of one
+release, and every future change is evaluated against it:
+
+1. **Functionality preserved** — an imported agent keeps its intended behaviour,
+   capabilities, tools and configuration after onboarding (the immutability guarantee
+   below is how).
+2. **Governance never breaks legitimate function** — guardrails constrain without
+   disrupting the agent's legitimate operation.
+3. **Two-way update safety** — updating an imported agent never silently breaks or
+   expands it (re-import is diffed against the sealed baseline); updating AgentFortress
+   never regresses a previously imported agent.
+4. **Extensible by design** — integration rests on convergent **open standards**
+   ([`AGENTS.md`](https://agents.md) for instructions, **Agent Skills / `SKILL.md`**,
+   **MCP** for tools/data, **A2A agent cards** for inter-agent comms) plus a pluggable
+   per-framework **analyzer/adapter registry** (`analyzers/__init__.py::default_analyzers()`),
+   so a new platform is added as a drop-in analyzer/adapter — **no changes to
+   `harness/` internals.**
+
+Compatibility, interoperability, and **regression testing against a per-framework
+imported-agent fixture suite** is mandatory for any change touching import/onboarding,
+the runtime, tools, or guardrails. (Roadmap: **IMP-011** extends this from detection to
+execution-level preservation + a standing interop/regression harness, and adds the
+Google Antigravity analyzer.)
+
 ## The non-negotiable: the imported agent is immutable
 
 The Fortress **adapts the environment around the agent; it never adapts the agent

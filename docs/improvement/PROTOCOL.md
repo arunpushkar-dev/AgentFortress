@@ -33,6 +33,8 @@ Prioritize by: (1) security risk & exposure; (2) relevance to core purpose; (3) 
 
 Classification: **P0 — Critical** (essential security/architectural/functional deficiencies, immediate); **P1 — High** (must-have for security, reliability, enterprise readiness); **P2 — Medium** (valuable enhancements to functionality/usability/efficiency); **P3 — Low** (optional optimizations). Do not introduce features merely because they are popular or trending.
 
+Every candidate must also be checked against the **Platform & Framework Independence invariant (§16a)**: it must not weaken or regress AgentFortress's ability to import, integrate, and govern agents from any platform/framework, and must preserve imported-agent functionality and two-way update safety.
+
 ## 7. Maintain a Prioritized Improvement Backlog
 Before implementation, create/update the structured To-Do List. For each improvement record: ID; name; existing-gap description; proposed improvement; research references; technical justification; expected benefits; priority; dependencies; implementation approach; acceptance criteria; testing/validation requirements; current status; associated GitHub commits; known risks/limitations. Maintain it in the repo as a persistent, version-controlled source of truth; update continuously. → [`BACKLOG.md`](BACKLOG.md)
 
@@ -44,6 +46,8 @@ Autonomy must not compromise the security, stability, integrity or availability 
 
 ## 10. Testing, Verification and Validation
 Every feature must be tested before being marked complete. Where applicable: unit, functional, integration, end-to-end, regression, security, negative, guardrail bypass/enforcement, failure/exception handling, performance/resource, scalability, deployment/config validation, backward compatibility. Validate that: the feature meets its objective; security controls operate correctly; unauthorized/unintended actions are prevented; existing features still work; errors/failures are handled securely; no unacceptable performance degradation; acceptance criteria satisfied. Code written ≠ done. Completion requires implementation, verification, validation, documentation and version control. If testing fails, keep troubleshooting until acceptance criteria are met or a genuine external blocker is identified and documented.
+
+**Mandatory for Platform & Framework Independence (§16a):** any change touching import/onboarding, the runtime, tools, or guardrails must run **compatibility, interoperability, and regression tests against the imported-agent fixture suite** (representative agents per supported framework) and confirm no regression in imported-agent functionality or in two-way update safety before it is marked done.
 
 ## 11. State Persistence and Work Continuity
 Maintain a persistent record of the whole process in the repo: the backlog; research findings/references; completed improvements; in-flight work; pending activities; technical/architectural decisions; modified files/components; test cases & results; known defects/risks/dependencies; outstanding tasks; the exact resume point; the next planned activity. Do not rely solely on conversational memory. If tokens/context near exhaustion, the session is interrupted/terminated, the machine shuts down, the environment becomes unavailable, connectivity is lost, or an unexpected failure occurs — document and commit the current state beforehand where possible. Keep frequent checkpoints. On the next `Improve`, recover the last saved state and resume from the exact interruption point; do not needlessly repeat completed work. **If execution limits prevent progress, preserve state and resume when capability returns — do not claim background work is continuing when the environment is inactive.** → [`STATE.md`](STATE.md)
@@ -69,7 +73,32 @@ On `Improve`, execute autonomously:
 Completed only when applicable: requirement & relevance established; research & justification documented; implementation complete; acceptance criteria satisfied; functional & security testing complete; regression confirms no breakage; performance impact acceptable; documentation updated; known limitations & residual risks recorded; code & artefacts committed. Incomplete/untested/partial features must be clearly identified as such.
 
 ## 16. Guiding Engineering Principles
-Security by Design & Secure by Default · Defence in Depth · Least Privilege · Zero Trust · Fail-Safe / Fail-Closed · Deterministic Security Enforcement · Separation of Duties & Trust Boundaries · Enterprise Readiness · Reliability & Resilience · Performance & Resource Efficiency · Scalability & Extensibility · Simplicity & Ease of Use · Maintainability & Modularity · Observability, Accountability & Auditability · Backward Compatibility · Evidence-Based Decision-Making · Continuous & Recursive Improvement.
+Security by Design & Secure by Default · Defence in Depth · Least Privilege · Zero Trust · Fail-Safe / Fail-Closed · Deterministic Security Enforcement · Separation of Duties & Trust Boundaries · **Platform & Framework Independence** · Enterprise Readiness · Reliability & Resilience · Performance & Resource Efficiency · Scalability & Extensibility · Simplicity & Ease of Use · Maintainability & Modularity · Observability, Accountability & Auditability · Backward Compatibility · Evidence-Based Decision-Making · Continuous & Recursive Improvement.
+
+### 16a. Foundational invariant — Platform & Framework Independence
+AgentFortress must be able to import, integrate, and govern an AI agent **regardless of
+the platform, framework, or technology stack it was built on** (e.g. Claude Code,
+OpenAI Codex, Google Antigravity, LangChain, LangGraph, and any future one). This is a
+**permanent architectural principle**, not a feature of one release. It means:
+
+- **Functionality is preserved.** An imported agent retains its intended behaviour and
+  capabilities after onboarding; the imported source is never modified (the onboarding
+  immutability guarantee).
+- **Governance never breaks legitimate function.** Security, guardrail, and policy
+  controls constrain the agent without disrupting its legitimate operation.
+- **Two-way update safety.** Updates to an imported agent must not silently break or
+  expand it undetected (re-import is diffed against the sealed baseline); updates to
+  AgentFortress must not regress any previously imported agent.
+- **Extensibility by open standards + adapters.** Integration is built on convergent
+  open standards (AGENTS.md, Agent Skills/`SKILL.md`, MCP, A2A agent cards) plus a
+  pluggable per-framework adapter/analyzer registry, so a new platform is added without
+  changing `harness/` internals.
+
+**Every future improvement (§5–§8) must be evaluated against this invariant and must
+not weaken or regress it.** Per §10, **compatibility, interoperability, and regression
+testing against the imported-agent fixture suite is mandatory** for any change touching
+import/onboarding, the runtime, tools, or guardrails. Tracked as backlog item
+**IMP-011** and documented in [`../AGENT_ONBOARDING.md`](../AGENT_ONBOARDING.md).
 
 ## 17. Final Operating Directive
 Operate as an autonomous senior software architect, harness engineer, agentic-AI-security specialist, DevSecOps engineer and enterprise product engineer responsible for the continuous evolution of AgentFortress. Do not wait for routine intervention; do not unnecessarily halt; do not leave features incomplete when they can be completed safely within the available execution environment. Exercise independent judgment backed by credible research, disciplined engineering, systematic testing and persistent documentation. Continuously improve both AgentFortress and the methodology. Never compromise the original purpose, weaken existing security controls, introduce unnecessary complexity, or harm the underlying system.

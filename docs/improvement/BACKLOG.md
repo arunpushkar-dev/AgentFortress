@@ -14,10 +14,10 @@ version-controlled source of truth for the improvement process.
 
 | Metric | Count |
 |---|---|
-| Total items | 10 |
+| Total items | 11 |
 | Done | 10 |
 | In progress / partial | 0 |
-| Proposed (unvalidated) | 0 |
+| Researched (queued, not yet implemented) | 1 |
 | Unplanned defects fixed (CI-caught) | 2 |
 
 ### Sequencing decision (user, 2026-12-27)
@@ -358,3 +358,73 @@ enforcement *inside* it. Hygiene is P1/P2 and release-blocking, so it leads.
 - **Dependencies:** IMP-009. **Risks/limitations:** structural screening only — specific
   content denylists (e.g. per-tool regex policy) remain a possible config-side extension;
   shell command-injection stays `execution_check`'s + the sandbox's domain.
+
+### IMP-011 — Platform- & framework-agnostic agent import & integration — **P1** — `researched` (queued)
+> **Added by user request (2027-01-02).** Also codified as a **permanent architectural
+> invariant** — "Platform & Framework Independence" — in PROTOCOL §16a (+ §6/§10),
+> `docs/AGENT_ONBOARDING.md`, `README.md` (principle #9) and `CLAUDE.md`. Every future
+> improvement is evaluated against it; compatibility/interoperability/regression testing
+> is mandatory for changes touching import/onboarding/runtime/tools/guardrails.
+
+- **Objective:** AgentFortress must seamlessly **import, integrate, and govern** any AI
+  agent irrespective of the platform/framework/stack it was built on (incl. Claude Code,
+  OpenAI Codex, Google Antigravity, LangChain, LangGraph, and future ones), such that:
+  (a) imported agents **retain their intended functionality/behaviour**; (b) fortress
+  security/governance **does not disrupt legitimate function**; (c) **agent updates** do
+  not break compatibility (re-import diffed vs the sealed baseline); (d) **AgentFortress
+  updates** do not regress previously imported agents; (e) the integration architecture
+  stays **extensible** to emerging platforms.
+- **Verify-first (current baseline).** The onboarding engine (`harness/onboarding/`)
+  already: seals an immutable copy (never executes source during analysis), runs a
+  pluggable analyzer registry that **detects** Claude Code, Codex, OpenAI Agents SDK,
+  LangChain, LangGraph, CrewAI, AutoGen, Semantic Kernel (`analyzers/_signatures.py`),
+  inventories skills/tools/MCP-A2A/subagents/deps/models, builds a capability graph,
+  deterministic risk + deny-by-default config-gen, and static/sandbox **conformance**.
+  **Gaps** this item closes: no **Google Antigravity** analyzer; detection is strong but
+  **execution-level functionality-preservation adapters** (translate each platform's
+  config/tools/exec-env into the canonical manifest + run the foreign agent under
+  governance without source change) are thin; there is **no standing per-framework
+  interoperability/regression fixture suite**; and two-way update safety
+  (agent-update & fortress-update) is not yet continuously tested.
+- **Proposed approach (design grounded in research below):**
+  1. **Open-standard substrate.** Treat the convergent standards as the stable
+     interop layer — **AGENTS.md** (instructions; Linux Foundation / Agentic AI
+     Foundation), **Agent Skills / `SKILL.md`**, **MCP** (tools/data), **A2A agent
+     cards** (inter-agent). Normalise these into the fortress's canonical manifest.
+  2. **Per-framework adapters** for divergent config, as drop-in analyzers/adapters
+     (no `harness/` change): **Google Antigravity** (AGENTS.md + `.agents/skills/*/SKILL.md`
+     + rules/hooks/MCP config + managed-agent JSON: `agent_config` model/tokens/base_agent,
+     `environment` network allowlist/disabled, `allowed_tools`); **LangChain/LangGraph**
+     (`langgraph.json`: graphs map, dependencies, env, python_version, base_image); deepen
+     **Claude Code** (`.claude/agents/`, plugins/skills) and **Codex** (AGENTS.md +
+     overrides + `~/.codex/`).
+  3. **Capability/config normalisation layer** → canonical FTE manifest + generated
+     guardrail config (deny-by-default), source untouched.
+  4. **Interoperability & regression harness** (offline, CI): a fixture agent per
+     framework; assert detection + normalised manifest + generated config are stable;
+     re-import-after-update is diffed vs the sealed baseline (agent-update safety);
+     and the suite re-runs on every AgentFortress change (fortress-update safety).
+- **Research refs (authoritative, 2026):** AGENTS.md standard (agents.md; OpenAI → Linux
+  Foundation/Agentic AI Foundation, Dec 2025); Google Antigravity docs (antigravity.google/docs;
+  ai.google.dev/gemini-api/docs/antigravity-agent, custom-agents); LangGraph application
+  structure / `langgraph.json` (docs.langchain.com); A2A protocol (Linux Foundation,
+  150+ orgs; agent cards at `/.well-known/agent.json`, signed agent cards) + MCP as its
+  tools/data complement; Claude Code subagents/skills/plugins docs.
+- **Acceptance criteria (for the eventual implementation):** ✅ Antigravity agent imports,
+  detects, and governs end-to-end; ✅ a representative agent from each named framework
+  imports with functionality preserved (declared capabilities/tools/skills intact, source
+  byte-identical); ✅ generated governance does not remove legitimate capability; ✅
+  agent-update re-import is diffed vs baseline (drift surfaced, not silently applied); ✅
+  the interop/regression suite runs offline in CI and a fortress change that breaks any
+  fixture fails the build; ✅ adding a new platform requires only a new analyzer/adapter
+  (no `harness/` edit); ✅ the §16a invariant documented and enforced.
+- **Testing/validation requirements:** per-framework fixture agents (offline, no network/
+  keys); compatibility + interoperability + regression tests wired into the suite/CI;
+  immutability assertions extended to each new framework fixture.
+- **Dependencies:** extends the onboarding engine (IMP-005 area) and the analyzer/adapter
+  registry. **Scope note:** large, multi-cycle; implement incrementally (likely first:
+  Antigravity analyzer + the interop/regression fixture harness), one sub-deliverable to
+  full DoD at a time per §8. **Risks/limitations:** code-defined frameworks
+  (LangChain/LangGraph) expose behaviour only at runtime — preservation is validated via
+  the sandbox conformance hook, which is offline-static by default; deep per-platform
+  execution adapters are staged, not all at once.

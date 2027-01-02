@@ -157,6 +157,7 @@ Two worlds, kept strictly apart:
 6. **Everything auditable** — every model/tool/inter-agent/guardrail decision hits an append-only, tamper-evident ledger.
 7. **Configurable, not hard-coded** — backends, guardrails, grants and the matrix are all settings.
 8. **Transportable** — the whole system runs from Docker.
+9. **Platform & framework independent** — import, integrate and govern agents built on *any* stack (Claude Code, Codex, Google Antigravity, LangChain, LangGraph, …) without modifying their source. A permanent architectural invariant; every change is regression-tested against it.
 
 ### Status
 

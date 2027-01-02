@@ -7,6 +7,15 @@ this project is pre-1.0 and versioning is not yet tagged.
 ## [Unreleased]
 
 ### Added
+- **Platform & Framework Independence — permanent architectural invariant** (user
+  request, 2027-01-02). Codified that AgentFortress must import, integrate and govern
+  agents from *any* platform/framework (Claude Code, Codex, Google Antigravity,
+  LangChain, LangGraph, …) with functionality preserved and two-way update safety — in
+  `PROTOCOL.md` §16a (+ §6 selection, §10 mandatory compat/interop/regression testing),
+  `docs/AGENT_ONBOARDING.md`, `README.md` (principle #9) and `CLAUDE.md`. Every future
+  change is evaluated against it. Researched and queued for implementation as **IMP-011**
+  (BACKLOG), grounded in authoritative 2026 sources (AGENTS.md / Agentic AI Foundation,
+  Google Antigravity docs, LangGraph `langgraph.json`, A2A @ Linux Foundation + MCP).
 - **IMP-010 — per-tool argument screening (ASI02; capability track).** Activated the
   `tools.per_tool_arg_validation` flag every profile declared but nothing read:
   `tools_check` gates *which* tool runs, and now `guardrails/checks/tool_args_check.py`

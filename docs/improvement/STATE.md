@@ -30,9 +30,15 @@ this before stopping, approaching context limits, or any interruption. On the ne
   landing-page commit is cleared.
 
 ## Pending / next
-- **Next `Improve` — continue the capability track via fresh discovery.** IMP-009
-  closed the exfiltration leg; IMP-010 closed tool-argument screening. Remaining
-  standing candidates for the next coverage-gap pick (re-research before choosing):
+- **QUEUED (user request, 2027-01-02) — IMP-011 — Platform- & framework-agnostic agent
+  import & integration (P1, `researched`).** Researched and specified in BACKLOG; also
+  codified as the **permanent "Platform & Framework Independence" invariant** (PROTOCOL
+  §16a + §6/§10, `docs/AGENT_ONBOARDING.md`, `README.md` #9, `CLAUDE.md`). Not yet
+  implemented — it is large/multi-cycle; implement incrementally (first: Google
+  Antigravity analyzer + the per-framework interop/regression fixture harness), one
+  sub-deliverable to full DoD at a time. This is the default next implementation pick.
+- **Other standing capability candidates** for subsequent coverage-gap picks (re-research
+  before choosing):
   onboarding **capability-drift detection** (re-inventory an imported agent and alert
   on new capabilities vs the sealed baseline); **human-in-the-loop approval routing**
   (surface `needs_approval` decisions to an operator queue end-to-end); **audit-ledger
@@ -46,6 +52,10 @@ this before stopping, approaching context limits, or any interruption. On the ne
 - The offline guarantee is a hard constraint (CLAUDE.md): tests, `demo`, and CI-relevant paths must stay offline (ScriptedLLMClient + LocalSandboxRunner); never require live backends or Docker in a test.
 - Tenant/domain logic must never enter `harness/` — it belongs in `ftes/`.
 - Precedence everywhere is tighten-only; fail-closed; deny-beats-allow.
+- **Platform & Framework Independence is a permanent architectural invariant** (PROTOCOL
+  §16a, user decision 2027-01-02): import/integrate/govern agents from any stack,
+  preserving functionality; add a platform as a drop-in analyzer/adapter, never by
+  changing `harness/`; every change is regression-tested against it.
 
 ## Open questions for the user (non-blocking)
 - **License choice (IMP-002):** which OSS license? (MIT = permissive/simplest adoption; Apache-2.0 = permissive + explicit patent grant, common for security tooling; or keep source-available/all-rights-reserved for now to preserve pre-launch control.) Default recommendation: **Apache-2.0**, unless you prefer to hold the license until public launch.

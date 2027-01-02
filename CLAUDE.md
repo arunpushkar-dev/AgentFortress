@@ -87,7 +87,12 @@ submodule) so `config` can load the policy without a cycle. Full docs:
 
 Import ANY agent (folder/zip/local path) built in any language/framework and
 govern it from the outside — **the imported source is never modified** (that is the
-product guarantee; see `docs/AGENT_ONBOARDING.md`). Generic fortress machinery, so
+product guarantee; see `docs/AGENT_ONBOARDING.md`). **Platform & Framework
+Independence is a permanent architectural invariant** (PROTOCOL §16a): AgentFortress
+must import/integrate/govern agents from any stack (Claude Code, Codex, Google
+Antigravity, LangChain, LangGraph, …) preserving their functionality, and every change
+is evaluated against it — add a new platform as a drop-in analyzer/adapter
+(`analyzers/__init__.py::default_analyzers()`), never by changing `harness/` internals. Generic fortress machinery, so
 it lives in `harness/`, reuses the `AuditLedger` and the `.harness/` + env-override
 state convention, and is surfaced by `api/main.py` (`/api/agents/*`) + the **Import
 Agent** wizard in `api/static/index.html`. The immutability guarantee is physical,
