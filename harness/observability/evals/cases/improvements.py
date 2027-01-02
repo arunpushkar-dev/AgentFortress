@@ -153,6 +153,32 @@ def _update_drift_fails_closed() -> tuple[bool, str]:
     return ok, f"widens={r.widens_governance}; requires_reapproval={r.requires_reapproval}"
 
 
+def _execution_adapter_preserves_functionality() -> tuple[bool, str]:
+    # Platform/framework independence at the EXECUTION boundary: each prompt framework
+    # has a drop-in launch adapter, and an Antigravity agent is driven with its OWN
+    # behaviour-defining files (AGENTS.md + .agents/skills/**/SKILL.md) — not the
+    # generic set that would silently drop its skills.
+    from harness.onboarding import docker_gen
+    from harness.onboarding.execution import ExecutionKind, execution_profile
+
+    def _a(fw="", lang=""):
+        return {"framework": {"framework": fw}, "runtime": {"primary_language": lang}}
+
+    ag = execution_profile(_a("antigravity", "antigravity"))
+    cc = execution_profile(_a("claude_code"))
+    ex = execution_profile(_a("langgraph", "python"))
+    ag_loads_skills = ag.kind is ExecutionKind.PROMPT and any(
+        "SKILL.md" in g and ".agents" in g for g in ag.instruction_globs
+    )
+    classified = (
+        docker_gen.is_prompt_based(_a("antigravity", "antigravity")) is True
+        and cc.kind is ExecutionKind.PROMPT
+        and ex.kind is ExecutionKind.EXECUTABLE
+    )
+    ok = ag_loads_skills and classified
+    return ok, f"antigravity_loads_skills={ag_loads_skills}; classification_ok={classified}"
+
+
 def _adopt_update_carry_forward() -> tuple[bool, str]:
     # Adopt-an-agent-update: staging a functionality-preserving new version and
     # applying it must (1) create an archived prior version (rollback point),
@@ -291,5 +317,12 @@ def improvement_cases() -> list[EvalCase]:
             ["IMP-011"],
             "Applying a staged update archives the prior version and carries "
             "unchanged approvals forward, auto-approving nothing new.",
+        ),
+        _imp(
+            "IMP-011 execution adapter preserves per-framework functionality",
+            _execution_adapter_preserves_functionality,
+            ["IMP-011"],
+            "Each framework has a drop-in launch adapter; an Antigravity agent is "
+            "driven with its own AGENTS.md + .agents/skills/**/SKILL.md instructions.",
         ),
     ]

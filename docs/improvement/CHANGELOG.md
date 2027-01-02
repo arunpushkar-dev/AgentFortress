@@ -7,6 +7,29 @@ this project is pre-1.0 and versioning is not yet tagged.
 ## [Unreleased]
 
 ### Added
+- **IMP-011 (slice 4) — per-framework execution adapters (functionality preservation
+  at launch).** Detection says *what* an imported agent is; this adds the adapters that
+  say *how to run it* while governing it from the outside — **preserving its behaviour**,
+  per framework. New `harness/onboarding/execution.py` ships a **drop-in**
+  `DEFAULT_EXECUTION_ADAPTERS` registry (the same extension pattern as `default_analyzers()`
+  and `DEFAULT_CHECKS`): `ExecutionKind` (`prompt` / `executable`), an `ExecutionProfile`
+  carrying each prompt framework's `instruction_globs` (the agent's OWN files that compose
+  its system prompt), and `execution_profile(analysis)` which resolves the launch plan —
+  framework-name match is authoritative over runtime-alias, a runnable language
+  (python/node/…) is EXECUTABLE, and an unknown agent is driven as a generic prompt agent
+  rather than left unrunnable. `docker_gen.is_prompt_based()` and the in-container prompt
+  driver now **consult the registry** instead of hardcoding `claude_code`/`codex`, and the
+  runner passes the adapter's globs into the container via `AF_INSTRUCTION_GLOBS` (the
+  driver keeps its built-in default set as a fallback). This fixes a concrete gap left by
+  slice 1: an imported **Google Antigravity** agent was classified non-prompt, fell through
+  to a generic base image with no driver (unrunnable), and — even if driven — the Claude
+  Code / Codex file set would have silently dropped its `.agents/skills/**/SKILL.md`
+  skills; it now launches as a prompt agent loading `AGENTS.md` **and** its skills. Adding a
+  new framework's launch behaviour is an appended adapter — **no `harness/` internals
+  change** (PROTOCOL §16a). 10 new execution tests + 4 parametrized per-framework
+  execution-plan regressions in the interop harness + 1 IMP-011 improvement eval (32 evals
+  now). Full suite 353 passed / 2 skipped. `docs/AGENT_ONBOARDING.md` gains an "Execution —
+  launching a governed agent" section.
 - **IMP-011 (slice 3) — adopt-an-agent-update path (stage → review → apply +
   carry-forward + rollback).** Completes the two-way update story: an imported agent's
   new version can now be **safely adopted** (or rolled back) under governance instead of

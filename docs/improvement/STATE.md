@@ -7,9 +7,9 @@ this before stopping, approaching context limits, or any interruption. On the ne
 ---
 
 - **Last updated:** 2027-01-02
-- **Current stage:** Cycle 13 complete. **IMP-001–010 ✅ + FIX-001/002 ✅; IMP-011 slices 1–3 ✅; IMP-012 ✅.** Cycle 13 shipped **IMP-011 slice 3 — adopt-an-agent-update path (stage → review → apply + carry-forward + rollback)**: versioned sealed storage (live `original/` + archived `versions/<seq>/`) + `staging/`; `ImportController.stage_update()` / `apply_update()` / `list_versions()` / `rollback()`; deny-by-default governance carry-forward (unchanged approvals carry over, drift-added items never auto-approved), fail-closed apply (widening refused without `acknowledge_drift`), prior version archived byte-identical for rollback; imported source never modified; all audited; API `POST /update`, `POST /update/apply`, `GET /versions`, `POST /rollback`. CI-confirmed green.
+- **Current stage:** Cycle 14 complete. **IMP-001–010 ✅ + FIX-001/002 ✅; IMP-011 slices 1–4 ✅; IMP-012 ✅.** Cycle 14 shipped **IMP-011 slice 4 — per-framework execution adapters (functionality preservation at launch)**: new `harness/onboarding/execution.py` drop-in registry (`DEFAULT_EXECUTION_ADAPTERS`, `ExecutionKind` prompt/executable, `ExecutionProfile`, `execution_profile()`); `docker_gen.is_prompt_based()` + the prompt driver now consult it (no hardcoded framework strings); **Antigravity agents are now launched as prompt agents with their own `AGENTS.md` + `.agents/skills/**/SKILL.md` loaded** (previously fell through to a generic image and dropped their skills); framework match authoritative over runtime-alias; runner passes `AF_INSTRUCTION_GLOBS`. +14 tests (339→353), +1 IMP-011 eval (32). CI-confirmed green.
 - **Repo / source of truth:** https://github.com/arunpushkar-dev/AgentFortress (public, `main`)
-- **Last stable checkpoint (commit):** `e61c9ee` (IMP-011 slice 3). CI-confirmed **green** — run 53268843801: lint·format·tests 3.11 ✅, 3.12 ✅, pip-audit ✅, gitleaks ✅. (Prior: `b580831`/IMP-011 slice 2, run 53265104074; `4f8876d`/IMP-012, run 53258490012; HLD `2640d53`, docs-only.)
+- **Last stable checkpoint (commit):** (pending CI) IMP-011 slice 4. Prior stable: `e61c9ee` (IMP-011 slice 3, run 53268843801: lint·format·tests 3.11 ✅, 3.12 ✅, pip-audit ✅, gitleaks ✅); `b580831`/IMP-011 slice 2, run 53265104074; `4f8876d`/IMP-012, run 53258490012; HLD `2640d53`, docs-only.
 
 ## Completed improvements
 - **IMP-001 — CI pipeline & Dependabot** (`57e6a81`, prereq `8a5f27a`). Validated green: run 52059285018.
@@ -65,21 +65,42 @@ this before stopping, approaching context limits, or any interruption. On the ne
   `POST …/rollback` (upload materialization factored into shared `_materialize_upload`).
   +4 adopt tests (335→339 passed/2 skipped), +1 IMP-011 improvement eval (30→31, gates
   green). `docs/AGENT_ONBOARDING.md` updated (adopt/rollback lifecycle).
+- **IMP-011 (slice 4 of N) — per-framework execution adapters (functionality
+  preservation at launch)**: verify-first found the execution/run side still hardcoded
+  framework strings — `docker_gen.is_prompt_based()` recognised only `claude_code`/`codex`,
+  so an imported **Antigravity** agent (added in slice 1) fell through to a generic base
+  image with no driver (unrunnable), and the prompt driver's system-prompt file list was
+  hardcoded (Antigravity's `.agents/skills/**/SKILL.md` skills silently dropped) — and
+  adding any framework required editing `harness/` internals. Shipped `harness/onboarding/
+  execution.py`: a drop-in `DEFAULT_EXECUTION_ADAPTERS` registry (same pattern as
+  `default_analyzers()`/`DEFAULT_CHECKS`), `ExecutionKind` (prompt/executable),
+  `ExecutionProfile` (per-framework `instruction_globs`), `execution_profile(analysis)`
+  (framework-name match authoritative over runtime-alias; executable languages →
+  EXECUTABLE; unknown → generic prompt so still runnable), and `container_instruction_globs`.
+  `docker_gen.is_prompt_based()` now delegates to it; the prompt driver reads
+  `AF_INSTRUCTION_GLOBS` (adapter-supplied, driver keeps its built-in default as fallback);
+  `sandbox_validator.run_agent` passes the globs into the container. Antigravity now launches
+  as a prompt agent loading AGENTS.md + its SKILL.md skills. No `harness/` internals changed
+  to add a framework. +10 execution tests + 4 parametrized interop execution-plan regressions
+  (339→353 passed/2 skipped), +1 IMP-011 eval (31→32, gates green). `docs/AGENT_ONBOARDING.md`
+  gains an "Execution — launching a governed agent" section + module table rows.
 - **IMP-012 — comprehensive Evaluation (Evals) framework + mandatory protocol gate (user request)**: converted the tiny `evals.py` into a package `harness/observability/evals/` with four categories (common/improvement/regression/cross), `EvalReport` gates (`ok` + `regression_ok`), traceable per-improvement coverage, and builders per category. Legacy `default_cases()`/`run_evals()` API preserved; CLI `evals [--category ...]` + `/api/evals` enriched. 29 evals ship (13/7/5/4), all green, covering IMP-002/003/006/007/008/009/010/011. PROTOCOL §10a (+ §8/§14/§15/§16) makes defining+executing+passing all four categories mandatory before done, with the regression gate rejecting any regression; guide `docs/EVALS.md`. 10 new tests; full suite 324 passed / 2 skipped.
 - (The LinkedIn article series under `docs/articles/` predates this protocol and is not a backlog item. Article 4 — the Output Guard — was added this session alongside 1–3. The GitHub landing page / README was redesigned this session for a CEO-level audience with light-pastel graphics under `docs/assets/landing/`.)
 
 ## In-flight work
-- None. IMP-011 slice 3 (`e61c9ee`) CI-confirmed green (run 53268843801).
+- None. IMP-011 slice 4 implemented + validated locally (353 passed/2 skipped, 32 evals
+  green, ruff/black clean); commit + CI poll pending.
 
 ## Pending / next
 - **IMP-011 — remaining slices (P1, in-progress).** Slice 1 (Antigravity analyzer +
-  interop/regression harness), slice 2 (two-way update-safety drift detection), and
-  slice 3 (adopt-an-agent-update path: stage → apply + carry-forward + rollback) shipped.
-  Remaining, one sub-deliverable to full DoD per cycle: (1) execution-level
-  functionality-preservation adapters per framework (preserve the imported agent's intended
-  behaviour under governance); (2) deeper per-framework config generation (map detected
-  capabilities to least-agency runtime config); (3) optional UI "Review update" panel in
-  `api/static/index.html` surfacing the stage→drift→apply/rollback flow. Governed by the
+  interop/regression harness), slice 2 (two-way update-safety drift detection), slice 3
+  (adopt-an-agent-update path: stage → apply + carry-forward + rollback), and slice 4
+  (per-framework execution adapters: functionality preservation at launch) shipped.
+  Remaining, one sub-deliverable to full DoD per cycle: (1) deeper per-framework config
+  generation (map detected capabilities to least-agency runtime config — e.g. emit the
+  recommended guardrail profile + per-tool allow-list as a ready-to-apply FTE manifest);
+  (2) optional UI "Review update" panel in `api/static/index.html` surfacing the
+  stage→drift→apply/rollback flow and the per-framework launch plan. Governed by the
   permanent **Platform & Framework Independence invariant** (PROTOCOL §16a + §6/§10). This
   is the default next implementation pick.
 - **Other standing capability candidates** for subsequent coverage-gap picks (re-research

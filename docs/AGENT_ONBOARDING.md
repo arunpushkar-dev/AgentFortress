@@ -146,6 +146,40 @@ unexpected write. It never modifies the agent and never changes the pipeline;
 `make_validator(dynamic, network)` selects it per run, else the Null default.
 If Docker is unavailable it degrades gracefully to static-only and says so.
 
+## Execution — launching a governed agent (functionality preservation)
+
+Detection answers *what* an imported agent is; **execution adapters** answer *how to
+run it* while the Fortress governs it from the outside — and they do so **preserving
+the agent's intended behaviour**, which is the product guarantee. This per-framework
+launch knowledge lives in [`execution.py`](../harness/onboarding/execution.py) as a
+**drop-in registry** (`DEFAULT_EXECUTION_ADAPTERS`), the same extension pattern as the
+analyzers and the guardrail checks: teaching the Fortress how a new framework launches
+is an appended `ExecutionAdapter`, never an edit to `docker_gen`, the runner, or any
+other `harness/` internal (PROTOCOL §16a).
+
+`execution_profile(analysis)` returns an `ExecutionProfile` with one of two
+`ExecutionKind`s:
+
+- **prompt** agents (Claude Code / Codex / Google Antigravity) are *instructions +
+  tools*, not a runnable program. The Fortress drives them with their configured model
+  inside their own container; **which of the agent's own files compose its system
+  prompt is framework-specific** and declared by the adapter's `instruction_globs`.
+  This is the functionality-preservation detail that matters: an Antigravity agent's
+  behaviour lives in `AGENTS.md` **and** its `.agents/skills/**/SKILL.md` skills, so its
+  adapter loads those — driving it with the Claude Code / Codex file set would silently
+  drop its skills and degrade it.
+- **executable** agents (LangGraph / LangChain / CrewAI / … / any python/node program)
+  run their **own entrypoint** with the sealed source mounted read-only.
+
+Framework (the highest-confidence merged signal) is authoritative when selecting an
+adapter, ahead of the runtime language — so an agent that merely shares a file (e.g. a
+cross-tool `AGENTS.md` that also reads as a Codex signal) is still launched as what it
+actually is. `docker_gen.is_prompt_based()` and the run-time driver both consult the
+registry — `docker_gen` to pick the right Dockerfile/driver, and the runner to pass the
+adapter's instruction globs into the container (`AF_INSTRUCTION_GLOBS`) — so neither
+hardcodes a framework name. An unknown agent with no runnable program is driven as a
+generic prompt agent rather than left unrunnable.
+
 ## Modules
 
 | Module | Responsibility |
@@ -160,6 +194,8 @@ If Docker is unavailable it degrades gracefully to static-only and says so.
 | `capability_graph.py` | normalized, traceable agent graph (cycle-safe) |
 | `risk.py` | deterministic, explainable risk → STANDARD/RESTRICTED/CRITICAL |
 | `config_gen.py` | external Fortress policy (deny-by-default), written to runtime dir |
+| `execution.py` | per-framework launch adapters (prompt vs executable; functionality preservation) |
+| `docker_gen.py` | per-agent Dockerfile + prompt-driver, generated from the analysis |
 | `conformance.py` | static conformance + sandbox-validator hook |
 | `registry.py` | tenant-isolated persistence + integrity verify |
 | `audit.py` | lifecycle events on the append-only `AuditLedger` |

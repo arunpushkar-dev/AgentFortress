@@ -152,6 +152,32 @@ def test_framework_recheck_is_stable(expected, files):
     assert rep["widens_governance"] is False
 
 
+@pytest.mark.parametrize("expected,files", FRAMEWORKS, ids=[f[0] for f in FRAMEWORKS])
+def test_framework_has_functionality_preserving_execution_plan(expected, files):
+    # Detection says WHAT the agent is; the execution adapter says HOW to run it
+    # preserving behaviour (IMP-011). Every framework must yield a coherent launch
+    # plan, and a prompt agent's instruction globs must actually match files in its
+    # sealed source — otherwise the fortress would drive it with the wrong (or no)
+    # instructions and silently degrade it.
+    from harness.onboarding.execution import ExecutionKind, execution_profile
+
+    c, txn, _src = _import(files, expected)
+    rec = c._require("acme", txn.agent_id)
+    prof = execution_profile(rec["analysis"])
+
+    if expected == "langgraph":
+        assert prof.kind is ExecutionKind.EXECUTABLE  # a runnable python program
+        return
+    # claude_code / codex / antigravity are prompt agents
+    assert prof.kind is ExecutionKind.PROMPT and prof.instruction_globs
+    sealed = paths.original_dir("acme", txn.agent_id)
+    matched = [str(p) for g in prof.instruction_globs for p in sealed.glob(g)]
+    assert matched, f"{expected}: no instruction files matched {prof.instruction_globs}"
+    if expected == "antigravity":
+        # the distinctive check: its behaviour-defining skills are loaded, not dropped
+        assert any("SKILL.md" in m for m in matched)
+
+
 def test_every_named_platform_has_a_dropin_analyzer():
     # The platforms the invariant (PROTOCOL §16a) names explicitly are each covered by a
     # drop-in analyzer; langgraph/langchain are covered by the generic FrameworkAnalyzer

@@ -389,11 +389,22 @@ def run_agent(tenant_id: str, agent_id: str, message: str = "", *, timeout: int 
                     "error": "This agent has no model configured — configure its model to run it.",
                 }
             base, model, key = cfg
+            # Tell the driver which of the agent's OWN files compose its system
+            # prompt — framework-specific, from the execution adapter, so a Claude
+            # Code / Codex / Antigravity agent each loads the right instructions
+            # (e.g. Antigravity's .agents/skills/**/SKILL.md). Functionality preserved.
+            from harness.onboarding.execution import (
+                container_instruction_globs,
+                execution_profile,
+            )
+
+            instr_globs = container_instruction_globs(execution_profile(a), mount="/agent")
             env = {
                 "AF_BASE_URL": base,
                 "AF_MODEL": model,
                 "AF_API_KEY": key,
                 "FORTRESS_INPUT": message,
+                "AF_INSTRUCTION_GLOBS": "\n".join(instr_globs),
             }
             vols = {str(original.resolve()): {"bind": "/agent", "mode": "ro"}}
             # Mount the host's trusted CA bundle so TLS is verified against exactly

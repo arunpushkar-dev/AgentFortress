@@ -96,20 +96,31 @@ def web_fetch(url):
     return text[:6000]
 
 
-# The agent's OWN instructions, read from its (read-only) mounted source.
+# The agent's OWN instructions, read from its (read-only) mounted source. Which
+# files compose the system prompt is framework-specific and supplied by the
+# Fortress execution adapter via AF_INSTRUCTION_GLOBS (newline-separated, already
+# mapped onto the /agent mount). Falls back to the cross-tool default set so an
+# older image or an unknown framework still loads something sensible.
+_glob_env = (os.environ.get("AF_INSTRUCTION_GLOBS") or "").strip()
+if _glob_env:
+    _patterns = [g.strip() for g in _glob_env.splitlines() if g.strip()]
+else:
+    _patterns = [
+        "/agent/.claude/agents/*.md", "/agent/.claude/agents/*.markdown",
+        "/agent/.codex/**/*.md", "/agent/CLAUDE.md", "/agent/AGENTS.md",
+        "/agent/README.md",
+    ]
 parts = []
-for pat in ("/agent/.claude/agents/*.md", "/agent/.claude/agents/*.markdown",
-            "/agent/.codex/**/*.md"):
+_seen = set()
+for pat in _patterns:
     for p in sorted(glob.glob(pat, recursive=True)):
+        if p in _seen:
+            continue
+        _seen.add(p)
         try:
             parts.append(open(p, encoding="utf-8").read())
         except Exception:
             pass
-for extra in ("/agent/CLAUDE.md", "/agent/AGENTS.md", "/agent/README.md"):
-    try:
-        parts.append(open(extra, encoding="utf-8").read())
-    except Exception:
-        pass
 system = "\n\n".join(p for p in parts if p and p.strip()) or "You are a helpful agent."
 system += (
     "\n\n## Live tools\nYou have working web access: web_search(query) returns current "
@@ -227,11 +238,13 @@ _NODE_IMAGE = "node:20-slim"
 
 
 def is_prompt_based(analysis: dict[str, Any]) -> bool:
-    """A prompt-based agent (Claude Code / Codex) is instructions + tools, not a
-    runnable program — it is driven by an LLM rather than executed directly."""
-    fw = (analysis.get("framework") or {}).get("framework", "") or ""
-    rt = (analysis.get("runtime") or {}).get("primary_language", "") or ""
-    return fw in ("claude_code", "codex") or rt in ("claude-code", "codex")
+    """A prompt-based agent (Claude Code / Codex / Antigravity / …) is instructions
+    + tools, not a runnable program — it is driven by an LLM rather than executed
+    directly. Delegates to the per-framework execution-adapter registry
+    (`execution.py`) so adding a framework is a drop-in, not an edit here."""
+    from harness.onboarding.execution import execution_profile
+
+    return execution_profile(analysis).is_prompt
 
 
 def image_tag(tenant_id: str, agent_id: str) -> str:

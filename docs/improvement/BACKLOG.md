@@ -359,7 +359,7 @@ enforcement *inside* it. Hygiene is P1/P2 and release-blocking, so it leads.
   content denylists (e.g. per-tool regex policy) remain a possible config-side extension;
   shell command-injection stays `execution_check`'s + the sandbox's domain.
 
-### IMP-011 — Platform- & framework-agnostic agent import & integration — **P1** — `in-progress` (slices 1–3 ✅)
+### IMP-011 — Platform- & framework-agnostic agent import & integration — **P1** — `in-progress` (slices 1–4 ✅)
 > **Added by user request (2027-01-02).** Also codified as a **permanent architectural
 > invariant** — "Platform & Framework Independence" — in PROTOCOL §16a (+ §6/§10),
 > `docs/AGENT_ONBOARDING.md`, `README.md` (principle #9) and `CLAUDE.md`. Every future
@@ -395,10 +395,26 @@ enforcement *inside* it. Hygiene is P1/P2 and release-blocking, so it leads.
 > `POST …/update/apply`, `GET …/versions`, `POST …/rollback`. +4 adopt tests (339 passed)
 > +1 IMP-011 eval (31 evals). Closes acceptance criterion #5 (an update can be safely
 > adopted under governance, or rolled back, without resetting approvals or mutating
-> source). **Remaining slices (still P1, next picks):** execution-level
-> functionality-preservation adapters per framework; deeper per-framework config
-> generation (map detected capabilities to least-agency runtime config); optional UI
-> "Review update" panel.
+> source).
+>
+> **Slice 4 delivered (cycle 14):** per-framework execution adapters (functionality
+> preservation at launch). New `harness/onboarding/execution.py` — a drop-in
+> `DEFAULT_EXECUTION_ADAPTERS` registry (same pattern as analyzers/checks),
+> `ExecutionKind` (prompt/executable), `ExecutionProfile` with per-framework
+> `instruction_globs`, and `execution_profile(analysis)` (framework-name match
+> authoritative over runtime-alias; runnable languages → EXECUTABLE; unknown → generic
+> prompt so still runnable). `docker_gen.is_prompt_based()` + the prompt driver now
+> consult the registry instead of hardcoding framework strings, and the runner passes the
+> adapter's globs in via `AF_INSTRUCTION_GLOBS`. Fixes the concrete gap that an imported
+> **Antigravity** agent (slice 1) was unrunnable (generic image, no driver) and would have
+> dropped its `.agents/skills/**/SKILL.md` skills — it now launches as a prompt agent with
+> its own instructions + skills. No `harness/` internals changed to add a framework.
+> +10 execution tests + 4 parametrized interop execution-plan regressions (353 passed)
+> +1 IMP-011 eval (32 evals). Closes acceptance criterion #2 (imported agent runs under
+> governance with functionality preserved, per framework). **Remaining slices (still P1,
+> next picks):** deeper per-framework config generation (map detected capabilities to a
+> ready-to-apply least-agency runtime config); optional UI "Review update" / launch-plan
+> panel.
 
 - **Objective:** AgentFortress must seamlessly **import, integrate, and govern** any AI
   agent irrespective of the platform/framework/stack it was built on (incl. Claude Code,
