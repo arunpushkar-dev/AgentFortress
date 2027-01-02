@@ -370,9 +370,20 @@ enforcement *inside* it. Hygiene is P1/P2 and release-blocking, so it leads.
 > registered in `default_analyzers()` — no `harness/` internals changed) + the standing
 > per-framework interop/regression harness (`tests/test_interop_frameworks.py`, +12 offline
 > tests, 303→315). This closes acceptance criteria #1 (Antigravity imports/detects/governs)
-> and establishes the harness for #2/#4/#5. `docs/AGENT_ONBOARDING.md` updated. **Remaining
-> slices (still P1, next picks):** execution-level functionality-preservation adapters per
-> framework; deeper per-framework config generation; two-way update-safety diffing.
+> and establishes the harness for #2/#4/#5.
+>
+> **Slice 2 delivered (cycle 12):** two-way update-safety drift detection —
+> `harness/onboarding/drift.py` (`GovernanceSurface` + `DriftReport` with
+> `widens_governance`/`requires_reapproval`, deny-by-default for drift) + read-only,
+> fail-closed `ImportController.diff_update()` (agent-update: candidate vs sealed baseline)
+> and `recheck_agent()` (fortress-update: sealed source re-analysed with current analyzers
+> vs stored baseline, `GET /api/agents/{id}/recheck`). Neither touches the sealed source or
+> record; both audited. +7 drift tests, +per-framework recheck-stability regression,
+> +1 IMP-011 eval (335 passed; 30 evals). Closes acceptance criterion #4 (agent-update
+> re-import diffed vs baseline; drift surfaced, not silently applied). **Remaining slices
+> (still P1, next picks):** execution-level functionality-preservation adapters per
+> framework; deeper per-framework config generation (map detected capabilities to
+> least-agency runtime config).
 
 - **Objective:** AgentFortress must seamlessly **import, integrate, and govern** any AI
   agent irrespective of the platform/framework/stack it was built on (incl. Claude Code,

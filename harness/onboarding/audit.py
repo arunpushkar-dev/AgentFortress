@@ -41,6 +41,9 @@ EVENTS = {
     "runtime_action_allowed",
     "runtime_action_denied",
     "approval_requested",
+    "update_drift_detected",
+    "update_no_drift",
+    "agent_deleted",
 }
 
 

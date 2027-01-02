@@ -35,10 +35,34 @@ release, and every future change is evaluated against it:
 
 Compatibility, interoperability, and **regression testing against a per-framework
 imported-agent fixture suite** is mandatory for any change touching import/onboarding,
-the runtime, tools, or guardrails. (**IMP-011**, first slice shipped: a standing
-per-framework interop/regression harness (`tests/test_interop_frameworks.py`) plus the
-Google Antigravity analyzer. Remaining slices extend this from detection to
-execution-level functionality-preservation adapters and two-way update-safety diffing.)
+the runtime, tools, or guardrails. (**IMP-011**, shipped so far: a standing
+per-framework interop/regression harness (`tests/test_interop_frameworks.py`), the
+Google Antigravity analyzer, and **two-way update-safety drift detection** (below).
+Remaining slices extend this from detection to execution-level
+functionality-preservation adapters.)
+
+### Two-way update safety — capability-drift detection
+
+Governance must hold across *change* on both sides, so
+[`harness/onboarding/drift.py`](../harness/onboarding/drift.py) projects each analysis
+onto a **governance surface** (capabilities, tools, network destinations, models,
+skills+hashes, framework, risk, package hash) and diffs two surfaces into a
+`DriftReport`. Two read-only controller methods use it — neither modifies the sealed
+source or the persisted record, and both are fail-closed:
+
+- **Agent-update safety** — `ImportController.diff_update(...)` analyses a *candidate*
+  new version in a throwaway quarantine and diffs it against the sealed baseline, so
+  an update cannot silently broaden (or quietly remove) what the agent can do.
+- **Fortress-update safety** — `ImportController.recheck_agent(...)` (also
+  `GET /api/agents/{id}/recheck`) re-analyses the *sealed source* with the current
+  analyzers and diffs against the stored baseline, catching a fortress/analyzer change
+  that would widen or narrow detection for an already-imported agent.
+
+`DriftReport.widens_governance` (and its mirror `requires_reapproval`) is the
+safety-critical flag: any new capability, tool, network destination, skill, or changed
+skill means the drift **requires fresh operator approval** — new capabilities are never
+auto-carried across an update (deny-by-default for drift). Every recheck/diff is
+audited (`update_drift_detected` / `update_no_drift`).
 
 ## The non-negotiable: the imported agent is immutable
 

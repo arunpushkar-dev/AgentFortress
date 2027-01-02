@@ -7,6 +7,22 @@ this project is pre-1.0 and versioning is not yet tagged.
 ## [Unreleased]
 
 ### Added
+- **IMP-011 (slice 2) — two-way update-safety drift detection.** Implements the
+  "two-way update safety" half of the Platform & Framework Independence invariant
+  (PROTOCOL §16a). New `harness/onboarding/drift.py` projects an analysis onto a
+  **governance surface** (capabilities, tools, network destinations, models,
+  skills+hashes, framework, risk, package hash) and diffs two surfaces into a
+  `DriftReport` with the safety-critical `widens_governance` / `requires_reapproval`
+  flags (deny-by-default for drift — new capabilities are never auto-carried across an
+  update). Two read-only, fail-closed controller methods use it, **without modifying the
+  sealed source or the record**: `diff_update()` analyses a candidate new version in a
+  throwaway quarantine vs the sealed baseline (agent-update safety), and
+  `recheck_agent()` re-analyses the sealed source with the current analyzers vs the
+  stored baseline (fortress-update safety), surfaced as `GET /api/agents/{id}/recheck`.
+  Every recheck/diff is audited (`update_drift_detected` / `update_no_drift`). 7 new
+  drift tests + a per-framework `recheck`-stability regression across the interop
+  fixtures + an IMP-011 improvement eval (30 evals now). Full suite 335 passed / 2
+  skipped. `docs/AGENT_ONBOARDING.md` updated.
 - **IMP-012 — comprehensive Evaluation (Evals) framework + mandatory protocol gate**
   (user request, 2027-01-02). A single, versioned, **fully offline** eval framework
   (`harness/observability/evals/`) with the four mandated categories: **Common**

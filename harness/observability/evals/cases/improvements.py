@@ -134,6 +134,25 @@ def _antigravity_analyzer_detects() -> tuple[bool, str]:
     return ok, f"registered={registered}; detects .agents layout={detects}"
 
 
+def _update_drift_fails_closed() -> tuple[bool, str]:
+    # Two-way update safety: a candidate that adds a tool/capability is detected as
+    # drift that widens governance and therefore requires fresh operator approval.
+    from harness.onboarding.controller import ImportController
+    from harness.onboarding.drift import GovernanceSurface, diff_surfaces
+
+    base = GovernanceSurface(capabilities=frozenset({"tool.invoke"}), tools=frozenset({"read"}))
+    cand = GovernanceSurface(
+        capabilities=frozenset({"tool.invoke", "shell.execute"}),
+        tools=frozenset({"read", "write"}),
+    )
+    r = diff_surfaces(base, cand)
+    has_methods = hasattr(ImportController, "recheck_agent") and hasattr(
+        ImportController, "diff_update"
+    )
+    ok = r.widens_governance and r.requires_reapproval and has_methods
+    return ok, f"widens={r.widens_governance}; requires_reapproval={r.requires_reapproval}"
+
+
 def improvement_cases() -> list[EvalCase]:
     return [
         _imp(
@@ -172,5 +191,11 @@ def improvement_cases() -> list[EvalCase]:
             "IMP-011 Antigravity analyzer registered and detects",
             _antigravity_analyzer_detects,
             ["IMP-011"],
+        ),
+        _imp(
+            "IMP-011 update drift widens-governance fails closed",
+            _update_drift_fails_closed,
+            ["IMP-011"],
+            "Two-way update safety: widening drift requires fresh operator approval.",
         ),
     ]

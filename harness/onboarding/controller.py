@@ -119,10 +119,7 @@ class ImportController:
         # 4) STATIC ANALYSIS (read-only).
         self._set_status(txn, ImportStatus.ANALYSIS_RUNNING)
         audit.emit("analysis_started", tenant_id=tenant_id, agent_id=agent_id)
-        ctx = AnalysisContext(original, txn.inventory)
-        analysis = run_analyzers(ctx, list(self.analyzers))
-        analysis.graph = build_graph(agent_id, analysis)
-        analysis.risk = assess(analysis)
+        analysis = self._analyze(original, agent_id, file_hashes=txn.integrity.file_hashes)
         txn.analysis = analysis
 
         # detection != authorization / presence != enablement: nothing auto-granted.
@@ -389,8 +386,105 @@ class ImportController:
         return generate_config(_txn_from_rec(rec))
 
     # ------------------------------------------------------------------ #
+    # two-way update safety — capability-drift detection (read-only)
+    # ------------------------------------------------------------------ #
+    def recheck_agent(self, tenant_id: str, agent_id: str, *, actor: str = "operator") -> dict:
+        """Fortress-update safety: re-analyse the agent's SEALED source with the
+        CURRENT analyzers and diff against the stored baseline.
+
+        Catches the case where an AgentFortress/analyzer change would widen or narrow
+        what is detected for an already-imported agent. Read-only: neither the sealed
+        source nor the persisted record is modified. Fail-closed: drift that widens
+        governance is reported as requiring re-approval; nothing is auto-applied.
+        """
+        from harness.onboarding import drift as _drift
+
+        rec = self._require(tenant_id, agent_id)
+        original = paths.original_dir(tenant_id, agent_id)
+        analysis = self._analyze(original, agent_id)
+        candidate = _drift.surface_from_analysis(
+            analysis, package_hash=rec.get("integrity", {}).get("agent_package_hash", "")
+        )
+        report = _drift.diff_surfaces(
+            _drift.surface_from_record(rec),
+            candidate,
+            agent_id=agent_id,
+            tenant_id=tenant_id,
+            direction="fortress-recheck",
+        )
+        self._emit_drift(tenant_id, agent_id, report, actor)
+        return report.summary()
+
+    def diff_update(
+        self,
+        tenant_id: str,
+        agent_id: str,
+        source: str | Path,
+        *,
+        source_type: SourceType,
+        actor: str = "operator",
+    ) -> dict:
+        """Agent-update safety: analyse a CANDIDATE new version of an already-imported
+        agent (in a throwaway quarantine) and diff it against the sealed baseline.
+
+        The candidate is sealed into a temporary directory, analysed statically, then
+        discarded — the existing sealed source and record are never touched (immutable).
+        Fail-closed: the returned report flags whether the update widens governance and
+        therefore requires fresh operator approval before it could be adopted.
+        """
+        import shutil
+        import tempfile
+
+        from harness.onboarding import drift as _drift
+
+        rec = self._require(tenant_id, agent_id)
+        staging = Path(tempfile.mkdtemp(prefix=f"af-update-{agent_id}-"))
+        try:
+            self._quarantine(source, source_type, staging)
+            integ = compute_integrity(staging)
+            analysis = self._analyze(staging, agent_id, file_hashes=integ.file_hashes)
+            candidate = _drift.surface_from_analysis(
+                analysis, package_hash=integ.agent_package_hash
+            )
+            report = _drift.diff_surfaces(
+                _drift.surface_from_record(rec),
+                candidate,
+                agent_id=agent_id,
+                tenant_id=tenant_id,
+                direction="agent-update",
+            )
+        finally:
+            shutil.rmtree(staging, ignore_errors=True)
+        self._emit_drift(tenant_id, agent_id, report, actor)
+        return report.summary()
+
+    def _emit_drift(self, tenant_id: str, agent_id: str, report, actor: str) -> None:
+        OnboardingAudit(self._ledger).emit(
+            "update_drift_detected" if report.has_drift else "update_no_drift",
+            tenant_id=tenant_id,
+            agent_id=agent_id,
+            actor=actor,
+            direction=report.direction,
+            widens_governance=report.widens_governance,
+            requires_reapproval=report.requires_reapproval,
+            added_capabilities=len(report.added_capabilities),
+            removed_capabilities=len(report.removed_capabilities),
+        )
+
+    # ------------------------------------------------------------------ #
     # helpers
     # ------------------------------------------------------------------ #
+    def _analyze(self, original: Path, agent_id: str, *, file_hashes: dict | None = None):
+        """Run the static pipeline on a sealed tree (no code execution)."""
+        if file_hashes is None:
+            file_hashes = compute_integrity(original).file_hashes
+        inventory = build_inventory(original, file_hashes)
+        ctx = AnalysisContext(original, inventory)
+        analysis = run_analyzers(ctx, list(self.analyzers))
+        analysis.graph = build_graph(agent_id, analysis)
+        analysis.risk = assess(analysis)
+        return analysis
+
     def _quarantine(self, source, source_type: SourceType, dest: Path) -> None:
         src = Path(source)
         if source_type == SourceType.ZIP:

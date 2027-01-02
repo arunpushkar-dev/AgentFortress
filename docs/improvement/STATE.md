@@ -7,9 +7,9 @@ this before stopping, approaching context limits, or any interruption. On the ne
 ---
 
 - **Last updated:** 2027-01-02
-- **Current stage:** Cycle 11 complete. **IMP-001–010 ✅ + FIX-001/002 ✅; IMP-011 slice 1 ✅; IMP-012 ✅.** Cycle 11 shipped **IMP-012 — the comprehensive Evaluation (Evals) framework + a mandatory protocol acceptance gate** (user request): four categories (common / improvement-specific / regression / cross-improvement), a `regression_ok` gate that rejects any change regressing an established guarantee, traceable per-improvement coverage, and PROTOCOL §10a making evals mandatory in the Definition of Done. CI-confirmed green.
+- **Current stage:** Cycle 12 in progress. **IMP-001–010 ✅ + FIX-001/002 ✅; IMP-011 slices 1–2 ✅; IMP-012 ✅.** Cycle 12 shipped **IMP-011 slice 2 — two-way update-safety drift detection**: `harness/onboarding/drift.py` (governance-surface diff with `widens_governance`/`requires_reapproval`, deny-by-default for drift) + read-only, fail-closed `ImportController.diff_update()` (agent-update) and `recheck_agent()` (fortress-update, `GET /api/agents/{id}/recheck`); neither touches the sealed source/record; both audited. Local validation green (335 passed / 2 skipped; 30 evals all green; ruff + black clean); commit/push + CI confirmation pending.
 - **Repo / source of truth:** https://github.com/arunpushkar-dev/AgentFortress (public, `main`)
-- **Last stable checkpoint (commit):** `4f8876d` (IMP-012). CI-confirmed **green** — run 53258490012: quality 3.11/3.12 ✅, pip-audit ✅, gitleaks ✅. (Prior: `ee04af7`/IMP-011 slice 1, run 53256714790; `f9059bb`/IMP-010+FIX-002, run 53252996084.)
+- **Last stable checkpoint (commit):** `4f8876d` (IMP-012). CI-confirmed **green** — run 53258490012: quality 3.11/3.12 ✅, pip-audit ✅, gitleaks ✅. The IMP-011-slice-2 commit that follows is not yet CI-confirmed. (HLD diagrams added in `2640d53`, docs-only. Prior feature: `ee04af7`/IMP-011 slice 1, run 53256714790.)
 
 ## Completed improvements
 - **IMP-001 — CI pipeline & Dependabot** (`57e6a81`, prereq `8a5f27a`). Validated green: run 52059285018.
@@ -38,23 +38,31 @@ this before stopping, approaching context limits, or any interruption. On the ne
   updated (Antigravity section + detected-frameworks list). Remaining slices: execution-level
   functionality-preservation adapters per framework, deeper per-framework config generation,
   two-way update-safety diffing.
+- **IMP-011 (slice 2 of N) — two-way update-safety drift detection**: new
+  `harness/onboarding/drift.py` (`GovernanceSurface` projection + `DriftReport` with
+  `widens_governance`/`requires_reapproval`; deny-by-default for drift). Read-only,
+  fail-closed `ImportController.diff_update()` (candidate new version vs sealed baseline,
+  analysed in a throwaway quarantine) and `recheck_agent()` (sealed source re-analysed with
+  current analyzers vs stored baseline; `GET /api/agents/{id}/recheck`). Neither modifies
+  the sealed source or record; both audited (`update_drift_detected`/`update_no_drift`).
+  +7 drift tests, +per-framework recheck-stability regression in the interop harness,
+  +1 IMP-011 improvement eval (30 evals). 324→335 passed. `docs/AGENT_ONBOARDING.md` updated.
 - **IMP-012 — comprehensive Evaluation (Evals) framework + mandatory protocol gate (user request)**: converted the tiny `evals.py` into a package `harness/observability/evals/` with four categories (common/improvement/regression/cross), `EvalReport` gates (`ok` + `regression_ok`), traceable per-improvement coverage, and builders per category. Legacy `default_cases()`/`run_evals()` API preserved; CLI `evals [--category ...]` + `/api/evals` enriched. 29 evals ship (13/7/5/4), all green, covering IMP-002/003/006/007/008/009/010/011. PROTOCOL §10a (+ §8/§14/§15/§16) makes defining+executing+passing all four categories mandatory before done, with the regression gate rejecting any regression; guide `docs/EVALS.md`. 10 new tests; full suite 324 passed / 2 skipped.
 - (The LinkedIn article series under `docs/articles/` predates this protocol and is not a backlog item. Article 4 — the Output Guard — was added this session alongside 1–3. The GitHub landing page / README was redesigned this session for a CEO-level audience with light-pastel graphics under `docs/assets/landing/`.)
 
 ## In-flight work
-- None. IMP-012 (`4f8876d`) CI-confirmed green (run 53258490012); IMP-011 slice 1
-  (`ee04af7`) CI-confirmed green (run 53256714790).
+- **IMP-011 slice 2** (drift detection): local validation green; commit/push + CI
+  confirmation pending. IMP-012 (`4f8876d`) CI-confirmed green (run 53258490012).
 
 ## Pending / next
 - **IMP-011 — remaining slices (P1, in-progress).** Slice 1 (Antigravity analyzer +
-  per-framework interop/regression harness) shipped this cycle. Remaining, one
-  sub-deliverable to full DoD per cycle: (1) execution-level functionality-preservation
-  adapters per framework (preserve the imported agent's intended behaviour under
-  governance); (2) deeper per-framework config generation (map detected capabilities to
-  least-agency runtime config); (3) two-way update-safety diffing (re-import after an
-  agent update, or after an AgentFortress update, without breaking compatibility). Governed
-  by the permanent **Platform & Framework Independence invariant** (PROTOCOL §16a + §6/§10).
-  This is the default next implementation pick.
+  interop/regression harness) and slice 2 (two-way update-safety drift detection) shipped.
+  Remaining, one sub-deliverable to full DoD per cycle: (1) execution-level
+  functionality-preservation adapters per framework (preserve the imported agent's intended
+  behaviour under governance); (2) deeper per-framework config generation (map detected
+  capabilities to least-agency runtime config). Governed by the permanent **Platform &
+  Framework Independence invariant** (PROTOCOL §16a + §6/§10). This is the default next
+  implementation pick.
 - **Other standing capability candidates** for subsequent coverage-gap picks (re-research
   before choosing):
   onboarding **capability-drift detection** (re-inventory an imported agent and alert

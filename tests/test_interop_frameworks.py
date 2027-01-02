@@ -140,6 +140,18 @@ def test_framework_source_immutable_and_deny_by_default(expected, files):
     assert cfg["tool-policy.yaml"]["tools"]["approved_capabilities"] == []
 
 
+@pytest.mark.parametrize("expected,files", FRAMEWORKS, ids=[f[0] for f in FRAMEWORKS])
+def test_framework_recheck_is_stable(expected, files):
+    # Fortress-update safety (two-way update diffing, IMP-011): re-analysing the sealed
+    # source with the current analyzers must reproduce the baseline — no drift — so a
+    # fortress/analyzer change that would silently widen or narrow governance is caught.
+    c, txn, _src = _import(files, expected)
+    rep = c.recheck_agent("acme", txn.agent_id)
+    assert rep["direction"] == "fortress-recheck"
+    assert rep["has_drift"] is False, rep
+    assert rep["widens_governance"] is False
+
+
 def test_every_named_platform_has_a_dropin_analyzer():
     # The platforms the invariant (PROTOCOL §16a) names explicitly are each covered by a
     # drop-in analyzer; langgraph/langchain are covered by the generic FrameworkAnalyzer

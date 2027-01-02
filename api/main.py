@@ -1738,6 +1738,17 @@ def agent_config(agent_id: str, tenant_id: str | None = None) -> dict:
     return _controller().generated_config(tenant, agent_id)
 
 
+@app.get("/api/agents/{agent_id}/recheck")
+def agent_recheck(agent_id: str, tenant_id: str | None = None) -> dict:
+    """Two-way update safety (IMP-011): re-analyse the sealed source with the current
+    analyzers and diff against the stored baseline. Read-only — neither the sealed
+    source nor the record is modified; widening drift is flagged as requiring
+    re-approval."""
+    tenant = _tenant(tenant_id)
+    _require_agent(tenant, agent_id)
+    return _controller().recheck_agent(tenant, agent_id)
+
+
 class ApproveRequest(BaseModel):
     enabled_skills: list[str] = []
     approved_capabilities: list[str] = []
