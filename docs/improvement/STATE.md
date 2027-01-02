@@ -7,9 +7,9 @@ this before stopping, approaching context limits, or any interruption. On the ne
 ---
 
 - **Last updated:** 2027-01-02
-- **Current stage:** Cycle 9 complete (local). **IMP-001–010 ✅ + FIX-001/002 ✅.** Cycle 9 shipped **IMP-010 — per-tool argument screening (ASI02)** and fixed **FIX-002** (a ruff failure the landing-page commit left on CI). Local validation green; **CI confirmation pending** for the IMP-010 push.
+- **Current stage:** Cycle 9 complete. **IMP-001–010 ✅ + FIX-001/002 ✅.** Cycle 9 shipped **IMP-010 — per-tool argument screening (ASI02)** and fixed **FIX-002** (a ruff failure the landing-page commit left on CI). CI-confirmed green.
 - **Repo / source of truth:** https://github.com/arunpushkar-dev/AgentFortress (public, `main`)
-- **Last stable checkpoint (commit):** `c9ff180` (IMP-009), CI-green (run 53250868546). NOTE: the later landing-page commit `f30f75b` went **red** on CI (ruff F841 in a docs helper) — fixed by FIX-002 in the IMP-010 commit; awaiting that run's green.
+- **Last stable checkpoint (commit):** `f9059bb` (IMP-010 + FIX-002). CI-confirmed **green** — run 53252996084: quality 3.11/3.12 ✅, pip-audit ✅, gitleaks ✅. (This run also cleared the red `f30f75b` landing-page commit. Prior: `c9ff180`/IMP-009, run 53250868546.)
 
 ## Completed improvements
 - **IMP-001 — CI pipeline & Dependabot** (`57e6a81`, prereq `8a5f27a`). Validated green: run 52059285018.
@@ -26,10 +26,8 @@ this before stopping, approaching context limits, or any interruption. On the ne
 - (The LinkedIn article series under `docs/articles/` predates this protocol and is not a backlog item. Article 4 — the Output Guard — was added this session alongside 1–3. The GitHub landing page / README was redesigned this session for a CEO-level audience with light-pastel graphics under `docs/assets/landing/`.)
 
 ## In-flight work
-- **IMP-010 + FIX-002 pushed; CI confirmation pending.** Local validation complete (303
-  passed / 2 skipped, ruff/black clean tree-wide, demo green). Awaiting the GitHub Actions
-  run to confirm green (it also clears the red `f30f75b` landing-page run), then a
-  checkpoint-note commit.
+- None. IMP-010 + FIX-002 CI-confirmed green (run 53252996084); the earlier red
+  landing-page commit is cleared.
 
 ## Pending / next
 - **Next `Improve` — continue the capability track via fresh discovery.** IMP-009
