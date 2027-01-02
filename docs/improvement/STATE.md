@@ -7,9 +7,9 @@ this before stopping, approaching context limits, or any interruption. On the ne
 ---
 
 - **Last updated:** 2027-01-02
-- **Current stage:** Cycle 12 in progress. **IMP-001–010 ✅ + FIX-001/002 ✅; IMP-011 slices 1–2 ✅; IMP-012 ✅.** Cycle 12 shipped **IMP-011 slice 2 — two-way update-safety drift detection**: `harness/onboarding/drift.py` (governance-surface diff with `widens_governance`/`requires_reapproval`, deny-by-default for drift) + read-only, fail-closed `ImportController.diff_update()` (agent-update) and `recheck_agent()` (fortress-update, `GET /api/agents/{id}/recheck`); neither touches the sealed source/record; both audited. Local validation green (335 passed / 2 skipped; 30 evals all green; ruff + black clean); commit/push + CI confirmation pending.
+- **Current stage:** Cycle 12 complete. **IMP-001–010 ✅ + FIX-001/002 ✅; IMP-011 slices 1–2 ✅; IMP-012 ✅.** Cycle 12 shipped **IMP-011 slice 2 — two-way update-safety drift detection**: `harness/onboarding/drift.py` (governance-surface diff with `widens_governance`/`requires_reapproval`, deny-by-default for drift) + read-only, fail-closed `ImportController.diff_update()` (agent-update) and `recheck_agent()` (fortress-update, `GET /api/agents/{id}/recheck`); neither touches the sealed source/record; both audited. CI-confirmed green.
 - **Repo / source of truth:** https://github.com/arunpushkar-dev/AgentFortress (public, `main`)
-- **Last stable checkpoint (commit):** `4f8876d` (IMP-012). CI-confirmed **green** — run 53258490012: quality 3.11/3.12 ✅, pip-audit ✅, gitleaks ✅. The IMP-011-slice-2 commit that follows is not yet CI-confirmed. (HLD diagrams added in `2640d53`, docs-only. Prior feature: `ee04af7`/IMP-011 slice 1, run 53256714790.)
+- **Last stable checkpoint (commit):** `b580831` (IMP-011 slice 2). CI-confirmed **green** — run 53265104074: quality 3.11/3.12 ✅, pip-audit ✅, gitleaks ✅. (Prior: `4f8876d`/IMP-012, run 53258490012; HLD diagrams `2640d53`, docs-only.)
 
 ## Completed improvements
 - **IMP-001 — CI pipeline & Dependabot** (`57e6a81`, prereq `8a5f27a`). Validated green: run 52059285018.
@@ -51,8 +51,7 @@ this before stopping, approaching context limits, or any interruption. On the ne
 - (The LinkedIn article series under `docs/articles/` predates this protocol and is not a backlog item. Article 4 — the Output Guard — was added this session alongside 1–3. The GitHub landing page / README was redesigned this session for a CEO-level audience with light-pastel graphics under `docs/assets/landing/`.)
 
 ## In-flight work
-- **IMP-011 slice 2** (drift detection): local validation green; commit/push + CI
-  confirmation pending. IMP-012 (`4f8876d`) CI-confirmed green (run 53258490012).
+- None. IMP-011 slice 2 (`b580831`) CI-confirmed green (run 53265104074).
 
 ## Pending / next
 - **IMP-011 — remaining slices (P1, in-progress).** Slice 1 (Antigravity analyzer +
