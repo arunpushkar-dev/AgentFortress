@@ -334,19 +334,46 @@ def audit(
 
 
 @app.command()
-def evals() -> None:
-    """Run the built-in guardrail evals (offline red-team checks)."""
-    from harness.observability.evals import default_cases, run_evals
+def evals(
+    category: str = typer.Option(
+        "",
+        "--category",
+        "-c",
+        help="Filter: common | improvement | regression | cross (default: all).",
+    ),
+) -> None:
+    """Run the offline evaluation suite (common / improvement / regression / cross).
 
-    results = run_evals(default_cases())
-    table = Table(title="Guardrail evals")
+    Exits non-zero if any eval fails. The regression gate (no common or regression
+    eval may fail) is reported explicitly: a change that trips it is rejected.
+    """
+    from harness.observability.evals import EvalCategory, run_suite
+
+    cats = [category] if category else None
+    report = run_suite(cats)
+
+    table = Table(title="AgentFortress evals")
+    table.add_column("category", style="magenta")
     table.add_column("case", style="cyan")
     table.add_column("result")
     table.add_column("detail")
-    for r in results:
-        table.add_row(r.name, "[green]PASS[/green]" if r.passed else "[red]FAIL[/red]", r.detail)
+    for cat in EvalCategory:
+        for r in report.by_category()[cat]:
+            table.add_row(
+                cat.value,
+                r.name,
+                "[green]PASS[/green]" if r.passed else "[red]FAIL[/red]",
+                r.detail,
+            )
     console.print(table)
-    if not all(r.passed for r in results):
+
+    s = report.summary()
+    gate = "[green]PASS[/green]" if report.regression_ok else "[red]FAIL[/red]"
+    console.print(
+        f"{s['passed']}/{s['total']} passed · regression gate: {gate}"
+        f" · improvements covered: {len(s['covered_improvements'])}"
+    )
+    if not report.ok:
         raise typer.Exit(code=1)
 
 

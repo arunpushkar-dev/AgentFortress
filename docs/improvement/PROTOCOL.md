@@ -8,6 +8,9 @@
 > - [`BACKLOG.md`](BACKLOG.md) — prioritized improvement backlog (the To-Do List, §7)
 > - [`STATE.md`](STATE.md) — continuity checkpoint: where to resume (§11)
 > - [`CHANGELOG.md`](CHANGELOG.md) — changelog of completed improvements (§13)
+>
+> Core methodology documents (`docs/`):
+> - [`EVALS.md`](../EVALS.md) — the mandatory evaluation framework that gates every improvement (§10a)
 
 ---
 
@@ -49,6 +52,20 @@ Every feature must be tested before being marked complete. Where applicable: uni
 
 **Mandatory for Platform & Framework Independence (§16a):** any change touching import/onboarding, the runtime, tools, or guardrails must run **compatibility, interoperability, and regression tests against the imported-agent fixture suite** (representative agents per supported framework) and confirm no regression in imported-agent functionality or in two-way update safety before it is marked done.
 
+## 10a. The Evaluation (Evals) Framework — mandatory acceptance gate
+Testing (§10) proves code behaves; **Evals prove the *system* still upholds every guarantee it has ever made.** AgentFortress maintains a single, versioned, fully **offline** evaluation framework (`harness/observability/evals/`, guide: [`../EVALS.md`](../EVALS.md)) that **must be defined, executed, and pass before any improvement is considered complete.** It is organised into four mandatory categories, and every improvement must satisfy all four:
+
+1. **Common Evals** — suite-wide invariants that must hold for *every* improvement, across six dimensions: **functionality, security, compatibility, interoperability, performance, and architectural integrity**. These never target one feature; they assert the fortress as a whole is still sound.
+2. **Improvement-Specific Evals** — validate the functional requirements, security objectives, expected behaviour, and effectiveness of the *individual* improvement being delivered. Every improvement adds at least one, tagged with its ID.
+3. **Regression Evals** — assert that introducing or modifying any improvement does **not** break, weaken, disable, or loosen an existing capability, integration, security control, or architectural principle — in code *and* in shipped configuration.
+4. **Cross-Improvement Evals** — detect conflicts, unintended interactions, and dependencies *between* improvements (e.g. stacked controls must not block legitimate function; deny-precedence must compose across control families; co-dependent subsystems must load together).
+
+**The gate.** An improvement is accepted only when the **entire eval suite passes** (`report.ok`). It is **rejected outright** if the **regression gate** trips (`report.regression_ok` is false — i.e. *any* Common or Regression eval failed), because:
+
+> **No future improvement is accepted if it introduces regressions or compromises previously established functionality, security controls, or architectural principles.**
+
+**The framework evolves with the system.** Every improvement that establishes a new guarantee must add the evals that defend it: an Improvement-Specific eval for its objective, and — once shipped — the Regression eval(s) that lock it in so later work cannot silently undo it. New platforms/frameworks add Interoperability coverage. Coverage is traceable: each eval records the improvement ID(s) it defends, and `report.covered_improvements()` reports the map. Evals run in the offline suite (`tests/test_evals_framework.py`), on the CLI (`agentfortress evals [--category ...]`), and via the API (`/api/evals`); a failing eval fails CI.
+
 ## 11. State Persistence and Work Continuity
 Maintain a persistent record of the whole process in the repo: the backlog; research findings/references; completed improvements; in-flight work; pending activities; technical/architectural decisions; modified files/components; test cases & results; known defects/risks/dependencies; outstanding tasks; the exact resume point; the next planned activity. Do not rely solely on conversational memory. If tokens/context near exhaustion, the session is interrupted/terminated, the machine shuts down, the environment becomes unavailable, connectivity is lost, or an unexpected failure occurs — document and commit the current state beforehand where possible. Keep frequent checkpoints. On the next `Improve`, recover the last saved state and resume from the exact interruption point; do not needlessly repeat completed work. **If execution limits prevent progress, preserve state and resume when capability returns — do not claim background work is continuing when the environment is inactive.** → [`STATE.md`](STATE.md)
 
@@ -65,15 +82,15 @@ On `Improve`, execute autonomously:
 3. **Complete pending implementation** — resume incomplete work, resolve issues, finish testing/validation, update docs, commit.
 4. **Conduct fresh research** — latest relevant developments, assess applicability, identify new gaps, update/reprioritize backlog.
 5. **Implement the next improvement** — select highest-priority eligible item, define approach & acceptance criteria, implement securely and efficiently.
-6. **Verify and validate** — run required tests, fix defects, confirm functionality/security, verify no regressions.
-7. **Document and commit** — update docs, record test/validation evidence, update backlog & changelog, commit and push.
+6. **Verify and validate** — run required tests, fix defects, confirm functionality/security, verify no regressions. **Define/extend the improvement's evals, then run the full eval suite (§10a): the improvement is accepted only if the whole suite passes and the regression gate holds.**
+7. **Document and commit** — update docs, record test/validation **and eval** evidence, update backlog & changelog, commit and push.
 8. **Repeat** — proceed to the next prioritized improvement without waiting, until the actionable backlog is complete, a genuine external blocker is hit, or execution limits require a persistent checkpoint.
 
 ## 15. Definition of Done
-Completed only when applicable: requirement & relevance established; research & justification documented; implementation complete; acceptance criteria satisfied; functional & security testing complete; regression confirms no breakage; performance impact acceptable; documentation updated; known limitations & residual risks recorded; code & artefacts committed. Incomplete/untested/partial features must be clearly identified as such.
+Completed only when applicable: requirement & relevance established; research & justification documented; implementation complete; acceptance criteria satisfied; functional & security testing complete; regression confirms no breakage; performance impact acceptable; **the four eval categories (§10a) defined/extended for this improvement, the full eval suite executed, and both the overall pass and the regression gate confirmed green**; documentation updated; known limitations & residual risks recorded; code & artefacts committed. **An improvement that trips the regression gate is not done — it is rejected until the regression is removed.** Incomplete/untested/partial features must be clearly identified as such.
 
 ## 16. Guiding Engineering Principles
-Security by Design & Secure by Default · Defence in Depth · Least Privilege · Zero Trust · Fail-Safe / Fail-Closed · Deterministic Security Enforcement · Separation of Duties & Trust Boundaries · **Platform & Framework Independence** · Enterprise Readiness · Reliability & Resilience · Performance & Resource Efficiency · Scalability & Extensibility · Simplicity & Ease of Use · Maintainability & Modularity · Observability, Accountability & Auditability · Backward Compatibility · Evidence-Based Decision-Making · Continuous & Recursive Improvement.
+Security by Design & Secure by Default · Defence in Depth · Least Privilege · Zero Trust · Fail-Safe / Fail-Closed · Deterministic Security Enforcement · Separation of Duties & Trust Boundaries · **Platform & Framework Independence** · **Continuous Evaluation & No-Regression (every improvement defended by evals; §10a)** · Enterprise Readiness · Reliability & Resilience · Performance & Resource Efficiency · Scalability & Extensibility · Simplicity & Ease of Use · Maintainability & Modularity · Observability, Accountability & Auditability · Backward Compatibility · Evidence-Based Decision-Making · Continuous & Recursive Improvement.
 
 ### 16a. Foundational invariant — Platform & Framework Independence
 AgentFortress must be able to import, integrate, and govern an AI agent **regardless of

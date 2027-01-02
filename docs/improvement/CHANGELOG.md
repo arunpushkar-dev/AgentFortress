@@ -7,6 +7,26 @@ this project is pre-1.0 and versioning is not yet tagged.
 ## [Unreleased]
 
 ### Added
+- **IMP-012 — comprehensive Evaluation (Evals) framework + mandatory protocol gate**
+  (user request, 2027-01-02). A single, versioned, **fully offline** eval framework
+  (`harness/observability/evals/`) with the four mandated categories: **Common**
+  (suite-wide invariants across functionality, security, compatibility,
+  interoperability, performance, architectural integrity), **Improvement-Specific**
+  (per-improvement objective/behaviour), **Regression** (an established guarantee must
+  not be weakened/disabled/dropped — in code *and* config), and **Cross-Improvement**
+  (conflicts, interactions, dependencies between improvements). `EvalReport` exposes
+  the acceptance gate: `ok` (all pass) and `regression_ok` (no Common/Regression
+  failure) — **a change that trips the regression gate is rejected outright.** Coverage
+  is traceable (each eval tags the improvement IDs it defends; `covered_improvements()`
+  reports the map). The original `default_cases()`/`run_evals()` API is preserved; the
+  CLI gains `agentfortress evals [--category ...]` with a grouped table + gate verdict;
+  `/api/evals` returns category/dimension/coverage. 29 evals ship (13 common / 7
+  improvement / 5 regression / 4 cross), all green, covering IMP-002/003/006/007/008/
+  009/010/011. `docs/improvement/PROTOCOL.md` updated — new **§10a** makes defining,
+  executing and passing all four categories **mandatory before any improvement is
+  done** (§8/§14/§15/§16 wired through); new guide [`docs/EVALS.md`](../EVALS.md). 10
+  new framework tests (`tests/test_evals_framework.py`). Full suite 324 passed / 2
+  skipped.
 - **IMP-011 (slice 1) — Google Antigravity analyzer + per-framework interop/regression
   harness.** First self-contained slice of the platform/framework-agnostic import
   invariant. `harness/onboarding/analyzers/antigravity.py` (`AntigravityAnalyzer`,

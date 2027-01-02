@@ -1187,10 +1187,23 @@ def traces() -> list[str]:
 
 @app.get("/api/evals")
 def evals() -> list[dict]:
-    from harness.observability.evals import default_cases, run_evals
+    """Run the full evaluation suite (common / improvement / regression / cross).
+
+    Each entry carries its category and (for common evals) dimension so the UI can
+    group them. Backward-compatible keys (name/passed/detail) are preserved.
+    """
+    from harness.observability.evals import run_suite
 
     return [
-        {"name": r.name, "passed": r.passed, "detail": r.detail} for r in run_evals(default_cases())
+        {
+            "name": r.name,
+            "passed": r.passed,
+            "detail": r.detail,
+            "category": r.category.value,
+            "dimension": r.dimension.value if r.dimension else None,
+            "improvements": list(r.improvements),
+        }
+        for r in run_suite().results
     ]
 
 

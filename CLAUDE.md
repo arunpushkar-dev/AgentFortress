@@ -23,6 +23,8 @@ python docs/infographics/_generate.py    # regenerate docs/infographics/*.svg
 
 The test suite, `agentfortress demo`, and all CI-relevant paths are **fully offline** — they use `ScriptedLLMClient` (deterministic fake model) and `LocalSandboxRunner` (subprocess, not Docker). Keep new tests offline the same way; never require a live backend or Docker in a test.
 
+**Evals are the acceptance gate.** The offline evaluation framework in `harness/observability/evals/` (four categories — common / improvement-specific / regression / cross-improvement; guide `docs/EVALS.md`) must pass for any change, and the **regression gate** (`EvalReport.regression_ok` — no common/regression eval may fail) rejects anything that weakens an established guarantee. Every improvement adds its own eval; run `agentfortress evals` (or `python -m pytest tests/test_evals_framework.py`). This is mandated by `docs/improvement/PROTOCOL.md` §10a.
+
 ## Architecture: the one thing to understand first
 
 Two worlds, kept strictly apart:
