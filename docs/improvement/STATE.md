@@ -9,7 +9,7 @@ this before stopping, approaching context limits, or any interruption. On the ne
 - **Last updated:** 2027-01-02
 - **Current stage:** Cycle 14 complete. **IMP-001–010 ✅ + FIX-001/002 ✅; IMP-011 slices 1–4 ✅; IMP-012 ✅.** Cycle 14 shipped **IMP-011 slice 4 — per-framework execution adapters (functionality preservation at launch)**: new `harness/onboarding/execution.py` drop-in registry (`DEFAULT_EXECUTION_ADAPTERS`, `ExecutionKind` prompt/executable, `ExecutionProfile`, `execution_profile()`); `docker_gen.is_prompt_based()` + the prompt driver now consult it (no hardcoded framework strings); **Antigravity agents are now launched as prompt agents with their own `AGENTS.md` + `.agents/skills/**/SKILL.md` loaded** (previously fell through to a generic image and dropped their skills); framework match authoritative over runtime-alias; runner passes `AF_INSTRUCTION_GLOBS`. +14 tests (339→353), +1 IMP-011 eval (32). CI-confirmed green.
 - **Repo / source of truth:** https://github.com/arunpushkar-dev/AgentFortress (public, `main`)
-- **Last stable checkpoint (commit):** (pending CI) IMP-011 slice 4. Prior stable: `e61c9ee` (IMP-011 slice 3, run 53268843801: lint·format·tests 3.11 ✅, 3.12 ✅, pip-audit ✅, gitleaks ✅); `b580831`/IMP-011 slice 2, run 53265104074; `4f8876d`/IMP-012, run 53258490012; HLD `2640d53`, docs-only.
+- **Last stable checkpoint (commit):** `89dcb39` (IMP-011 slice 4). CI-confirmed **green** — run 53272359825: lint·format·tests 3.11 ✅, 3.12 ✅, pip-audit ✅, gitleaks ✅. (Prior: `e61c9ee`/IMP-011 slice 3, run 53268843801; `b580831`/IMP-011 slice 2, run 53265104074; `4f8876d`/IMP-012, run 53258490012; HLD `2640d53`, docs-only.)
 
 ## Completed improvements
 - **IMP-001 — CI pipeline & Dependabot** (`57e6a81`, prereq `8a5f27a`). Validated green: run 52059285018.
@@ -88,8 +88,7 @@ this before stopping, approaching context limits, or any interruption. On the ne
 - (The LinkedIn article series under `docs/articles/` predates this protocol and is not a backlog item. Article 4 — the Output Guard — was added this session alongside 1–3. The GitHub landing page / README was redesigned this session for a CEO-level audience with light-pastel graphics under `docs/assets/landing/`.)
 
 ## In-flight work
-- None. IMP-011 slice 4 implemented + validated locally (353 passed/2 skipped, 32 evals
-  green, ruff/black clean); commit + CI poll pending.
+- None. IMP-011 slice 4 (`89dcb39`) CI-confirmed green (run 53272359825).
 
 ## Pending / next
 - **IMP-011 — remaining slices (P1, in-progress).** Slice 1 (Antigravity analyzer +
