@@ -359,7 +359,7 @@ enforcement *inside* it. Hygiene is P1/P2 and release-blocking, so it leads.
   content denylists (e.g. per-tool regex policy) remain a possible config-side extension;
   shell command-injection stays `execution_check`'s + the sandbox's domain.
 
-### IMP-011 — Platform- & framework-agnostic agent import & integration — **P1** — `in-progress` (slice 1 ✅)
+### IMP-011 — Platform- & framework-agnostic agent import & integration — **P1** — `in-progress` (slices 1–3 ✅)
 > **Added by user request (2027-01-02).** Also codified as a **permanent architectural
 > invariant** — "Platform & Framework Independence" — in PROTOCOL §16a (+ §6/§10),
 > `docs/AGENT_ONBOARDING.md`, `README.md` (principle #9) and `CLAUDE.md`. Every future
@@ -380,10 +380,25 @@ enforcement *inside* it. Hygiene is P1/P2 and release-blocking, so it leads.
 > vs stored baseline, `GET /api/agents/{id}/recheck`). Neither touches the sealed source or
 > record; both audited. +7 drift tests, +per-framework recheck-stability regression,
 > +1 IMP-011 eval (335 passed; 30 evals). Closes acceptance criterion #4 (agent-update
-> re-import diffed vs baseline; drift surfaced, not silently applied). **Remaining slices
-> (still P1, next picks):** execution-level functionality-preservation adapters per
-> framework; deeper per-framework config generation (map detected capabilities to
-> least-agency runtime config).
+> re-import diffed vs baseline; drift surfaced, not silently applied).
+>
+> **Slice 3 delivered (cycle 13):** adopt-an-agent-update path — versioned sealed storage
+> (live `original/` + archived `versions/<seq>/`, staging under `staging/`;
+> `ImportTransaction.version_seq`) + `ImportController.stage_update()` /
+> `apply_update()` / `list_versions()` / `rollback()`. Apply is **fail-closed** (widening
+> refused without `acknowledge_drift`) with **deny-by-default governance carry-forward**
+> (unchanged approvals/enables carry over; drift-added/changed items stay denied unless
+> explicitly approved); the prior version is archived byte-identical for rollback and the
+> imported source is never modified (each version is a new sealed tree; `verify_integrity`
+> holds after apply and rollback). New audit events `update_staged`/`update_applied`/
+> `update_apply_refused`/`update_rolled_back`; API `POST /api/agents/{id}/update`,
+> `POST …/update/apply`, `GET …/versions`, `POST …/rollback`. +4 adopt tests (339 passed)
+> +1 IMP-011 eval (31 evals). Closes acceptance criterion #5 (an update can be safely
+> adopted under governance, or rolled back, without resetting approvals or mutating
+> source). **Remaining slices (still P1, next picks):** execution-level
+> functionality-preservation adapters per framework; deeper per-framework config
+> generation (map detected capabilities to least-agency runtime config); optional UI
+> "Review update" panel.
 
 - **Objective:** AgentFortress must seamlessly **import, integrate, and govern** any AI
   agent irrespective of the platform/framework/stack it was built on (incl. Claude Code,

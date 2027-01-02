@@ -153,6 +153,93 @@ def _update_drift_fails_closed() -> tuple[bool, str]:
     return ok, f"widens={r.widens_governance}; requires_reapproval={r.requires_reapproval}"
 
 
+def _adopt_update_carry_forward() -> tuple[bool, str]:
+    # Adopt-an-agent-update: staging a functionality-preserving new version and
+    # applying it must (1) create an archived prior version (rollback point),
+    # (2) carry previously-approved, still-present capabilities forward, and
+    # (3) never auto-approve anything new. Fully offline (temp dirs, no network).
+    import os
+    import tempfile
+    from pathlib import Path
+
+    from harness.onboarding.models import SourceType
+
+    base = {
+        "AGENTS.md": "# Agent\nBe concise.\n",
+        ".agents/skills/s/SKILL.md": "# S\nSummarise.\n",
+        "antigravity.json": (
+            '{"type": "antigravity", "agent_config": {"model": "gemini-2.5-pro"},'
+            ' "allowed_tools": ["read_file"]}'
+        ),
+    }
+    updated = dict(base)
+    updated[".agents/skills/s/SKILL.md"] = "# S\nSummarise into an executive abstract.\n"
+
+    prev = {
+        k: os.environ.get(k)
+        for k in (
+            "AGENTFORTRESS_IMPORTS_DIR",
+            "AGENTFORTRESS_AGENT_RUNTIME_DIR",
+            "AGENTFORTRESS_AUDIT_LEDGER",
+        )
+    }
+    with tempfile.TemporaryDirectory() as tmp:
+        tp = Path(tmp)
+        os.environ["AGENTFORTRESS_IMPORTS_DIR"] = str(tp / "imports")
+        os.environ["AGENTFORTRESS_AGENT_RUNTIME_DIR"] = str(tp / "runtime")
+        os.environ["AGENTFORTRESS_AUDIT_LEDGER"] = str(tp / "ledger.jsonl")
+        try:
+            from harness.onboarding import paths
+            from harness.onboarding.controller import ImportController
+
+            def _write(root: Path, files: dict) -> Path:
+                for rel, content in files.items():
+                    p = root / rel
+                    p.parent.mkdir(parents=True, exist_ok=True)
+                    p.write_text(content, encoding="utf-8")
+                return root
+
+            c = ImportController()
+            src = _write(tp / "src", base)
+            c.import_agent(
+                src,
+                source_type=SourceType.FOLDER,
+                tenant_id="acme",
+                original_filename="ag",
+                agent_id="ag",
+            )
+            rec = c._require("acme", "ag")
+            caps = [cc["name"] for cc in rec["analysis"]["capabilities"]]
+            skills = [s["skill_id"] for s in rec["analysis"]["skills"]]
+            c.approve("acme", "ag", enabled_skills=skills, approved_capabilities=caps)
+
+            cand = _write(tp / "cand", updated)
+            c.stage_update("acme", "ag", cand, source_type=SourceType.FOLDER)
+            res = c.apply_update("acme", "ag", acknowledge_drift=True)
+
+            rec2 = c._require("acme", "ag")
+            archived = paths.version_dir("acme", "ag", 1) / "original"
+            carried = set(rec2["approved_capabilities"]) == set(caps)
+            no_new = set(rec2["approved_capabilities"]) <= set(caps)
+            ok = (
+                res["version_seq"] == 2
+                and archived.exists()
+                and carried
+                and no_new
+                and c.verify_integrity("acme", "ag")["ok"] is True
+            )
+            return ok, (
+                f"seq={res['version_seq']}; archived={archived.exists()}; "
+                f"carried={carried}; no_new_auto_approved={no_new}"
+            )
+        finally:
+            for k, v in prev.items():
+                if v is None:
+                    os.environ.pop(k, None)
+                else:
+                    os.environ[k] = v
+
+
 def improvement_cases() -> list[EvalCase]:
     return [
         _imp(
@@ -197,5 +284,12 @@ def improvement_cases() -> list[EvalCase]:
             _update_drift_fails_closed,
             ["IMP-011"],
             "Two-way update safety: widening drift requires fresh operator approval.",
+        ),
+        _imp(
+            "IMP-011 adopt-update carry-forward + rollback point",
+            _adopt_update_carry_forward,
+            ["IMP-011"],
+            "Applying a staged update archives the prior version and carries "
+            "unchanged approvals forward, auto-approving nothing new.",
         ),
     ]

@@ -13,7 +13,7 @@ from pathlib import Path
 import pytest
 
 from harness.onboarding import paths
-from harness.onboarding.controller import ImportController
+from harness.onboarding.controller import ImportController, ImportError_
 from harness.onboarding.drift import GovernanceSurface, diff_surfaces
 from harness.onboarding.integrity import compute_integrity
 from harness.onboarding.models import SourceType
@@ -157,3 +157,86 @@ def test_drift_is_audited():
 
     events = [e.get("event") for e in AuditLedger().read()]
     assert "update_drift_detected" in events
+
+
+# --------------------------------------------------------------------------- #
+# adopt an agent update: stage -> review -> apply (+ carry-forward + rollback)
+# --------------------------------------------------------------------------- #
+# A functionality-preserving update: same tools/network, changed skill CONTENT only.
+ANTIGRAVITY_SAME_SURFACE = dict(ANTIGRAVITY)
+ANTIGRAVITY_SAME_SURFACE[".agents/skills/summarize/SKILL.md"] = (
+    "# Summarize\nSummarise documents into a crisp executive abstract.\n"  # different bytes
+)
+
+
+def _approve_all(c, agent_id, rec_or_txn):
+    # approve every detected capability + enable every detected skill on the live version
+    rec = c._require("acme", agent_id)
+    caps = [cc["name"] for cc in rec["analysis"]["capabilities"]]
+    skills = [s["skill_id"] for s in rec["analysis"]["skills"]]
+    c.approve("acme", agent_id, enabled_skills=skills, approved_capabilities=caps)
+    return caps, skills
+
+
+def test_apply_widening_refused_without_acknowledgement():
+    c, txn = _import(ANTIGRAVITY, "ag")
+    _approve_all(c, txn.agent_id, txn)
+    cand = _candidate_dir(ANTIGRAVITY_WIDER, "stage_w")
+    staged = c.stage_update("acme", txn.agent_id, cand, source_type=SourceType.FOLDER)
+    assert staged["drift"]["widens_governance"] is True
+    with pytest.raises(ImportError_):
+        c.apply_update("acme", txn.agent_id)  # no acknowledge_drift -> fail-closed
+
+
+def test_apply_widening_with_ack_denies_new_by_default():
+    c, txn = _import(ANTIGRAVITY, "ag")
+    caps, _ = _approve_all(c, txn.agent_id, txn)
+    cand = _candidate_dir(ANTIGRAVITY_WIDER, "stage_w2")
+    c.stage_update("acme", txn.agent_id, cand, source_type=SourceType.FOLDER)
+    res = c.apply_update("acme", txn.agent_id, acknowledge_drift=True)
+    assert res["version_seq"] == 2
+    rec = c._require("acme", txn.agent_id)
+    # the new tool (antigravity:write_file) appears but is NOT auto-approved;
+    # previously-approved, still-present capabilities carry forward.
+    assert "antigravity:write_file" in {t["name"] for t in rec["analysis"]["tools"]}
+    assert set(rec["approved_capabilities"]) <= set(caps)  # nothing new auto-approved
+
+
+def test_apply_preserves_unchanged_approvals():
+    c, txn = _import(ANTIGRAVITY, "ag")
+    caps, skills = _approve_all(c, txn.agent_id, txn)
+    cand = _candidate_dir(ANTIGRAVITY_SAME_SURFACE, "stage_same")
+    staged = c.stage_update("acme", txn.agent_id, cand, source_type=SourceType.FOLDER)
+    # same authority surface (a skill's content changed) -> may have drift, not widening
+    res = c.apply_update("acme", txn.agent_id, acknowledge_drift=True)
+    rec = c._require("acme", txn.agent_id)
+    assert res["version_seq"] == 2
+    assert set(rec["approved_capabilities"]) == set(caps)  # unchanged caps carried forward
+    assert staged["drift"]["direction"] == "agent-update"
+
+
+def test_apply_archives_prior_version_immutably_and_rolls_back():
+    c, txn = _import(ANTIGRAVITY, "ag")
+    _approve_all(c, txn.agent_id, txn)
+    v1_hash = compute_integrity(paths.original_dir("acme", txn.agent_id)).agent_package_hash
+
+    cand = _candidate_dir(ANTIGRAVITY_WIDER, "stage_roll")
+    c.stage_update("acme", txn.agent_id, cand, source_type=SourceType.FOLDER)
+    c.apply_update("acme", txn.agent_id, acknowledge_drift=True)
+
+    # v1 archived read-only and byte-identical; live is now v2
+    archived = paths.version_dir("acme", txn.agent_id, 1) / "original"
+    assert compute_integrity(archived).agent_package_hash == v1_hash
+    assert c.verify_integrity("acme", txn.agent_id)["ok"] is True  # new live seals cleanly
+
+    vers = c.list_versions("acme", txn.agent_id)["versions"]
+    assert {v["seq"] for v in vers} == {1, 2}
+
+    # rollback to v1 -> live source matches the original v1 bytes again
+    c.rollback("acme", txn.agent_id, 1)
+    assert compute_integrity(paths.original_dir("acme", txn.agent_id)).agent_package_hash == v1_hash
+    events = None
+    from harness.observability.audit import AuditLedger
+
+    events = [e.get("event") for e in AuditLedger().read()]
+    assert "update_applied" in events and "update_rolled_back" in events

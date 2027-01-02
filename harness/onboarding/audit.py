@@ -43,6 +43,10 @@ EVENTS = {
     "approval_requested",
     "update_drift_detected",
     "update_no_drift",
+    "update_staged",
+    "update_applied",
+    "update_apply_refused",
+    "update_rolled_back",
     "agent_deleted",
 }
 

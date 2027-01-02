@@ -1598,6 +1598,59 @@ def _summary(rec: dict) -> dict:
     }
 
 
+async def _materialize_upload(
+    file: UploadFile | None,
+    files: list[UploadFile] | None,
+    path: str | None,
+) -> tuple[Path, SourceType, str]:
+    """Land an uploaded ZIP, a browser folder upload (many files with relative
+    paths), or a server-side folder path into a temp tree and return
+    ``(source_path, source_type, original_filename)``. Traversal-protected; raises
+    an HTTP 400 for an empty/oversized/absent payload. Shared by import and update
+    so both accept exactly the same upload shapes."""
+    if file is not None:
+        tmp = Path(_tempfile.mkdtemp()) / (file.filename or "agent.zip")
+        tmp.write_bytes(await file.read())
+        return tmp, SourceType.ZIP, file.filename or "agent.zip"
+    if files:
+        # Folder upload: each file's name carries its relative path
+        # (webkitRelativePath, e.g. "myagent/app.py"). Rebuild the tree in a
+        # temp dir (traversal-protected), strip the chosen top folder.
+        from harness.onboarding.archive import _safe_join
+
+        tmp_root = Path(_tempfile.mkdtemp())
+        top, count, total = "", 0, 0
+        for uf in files:
+            rel = (uf.filename or "").replace("\\", "/").lstrip("/")
+            if not rel or rel.endswith("/"):
+                continue
+            parts = rel.split("/")
+            if len(parts) > 1:  # strip the chosen folder's own name
+                top = top or parts[0]
+                rel = "/".join(parts[1:])
+            if not rel:
+                continue
+            data = await uf.read()
+            count += 1
+            total += len(data)
+            if count > 20000 or total > 1_000_000_000:
+                raise HTTPException(status_code=400, detail="folder too large to import")
+            try:
+                target = _safe_join(tmp_root, rel)
+            except ArchiveSecurityError as exc:
+                # a malicious relative path (traversal) — friendly 400, no stack trace
+                raise HTTPException(status_code=400, detail=str(exc)) from exc
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_bytes(data)
+        if count == 0:
+            raise HTTPException(status_code=400, detail="the selected folder has no files")
+        return tmp_root, SourceType.FOLDER, top or "agent"
+    if path:
+        src = Path(path)
+        return src, SourceType.FOLDER, src.name
+    raise HTTPException(status_code=400, detail="provide a .zip, a folder, or a folder path")
+
+
 @app.post("/api/agents/import")
 async def import_agent(
     file: UploadFile | None = File(default=None),
@@ -1614,65 +1667,15 @@ async def import_agent(
     """
     tenant = _tenant(tenant_id)
     ctrl = _controller()
+    src, source_type, original_filename = await _materialize_upload(file, files, path)
     try:
-        if file is not None:
-            tmp = Path(_tempfile.mkdtemp()) / (file.filename or "agent.zip")
-            tmp.write_bytes(await file.read())
-            txn = ctrl.import_agent(
-                tmp,
-                source_type=SourceType.ZIP,
-                tenant_id=tenant,
-                original_filename=file.filename or "agent.zip",
-                agent_id=agent_id,
-            )
-        elif files:
-            # Folder upload: each file's name carries its relative path
-            # (webkitRelativePath, e.g. "myagent/app.py"). Rebuild the tree in a
-            # temp dir (traversal-protected), strip the chosen top folder, import.
-            from harness.onboarding.archive import _safe_join
-
-            tmp_root = Path(_tempfile.mkdtemp())
-            top, count, total = "", 0, 0
-            for uf in files:
-                rel = (uf.filename or "").replace("\\", "/").lstrip("/")
-                if not rel or rel.endswith("/"):
-                    continue
-                parts = rel.split("/")
-                if len(parts) > 1:  # strip the chosen folder's own name
-                    top = top or parts[0]
-                    rel = "/".join(parts[1:])
-                if not rel:
-                    continue
-                data = await uf.read()
-                count += 1
-                total += len(data)
-                if count > 20000 or total > 1_000_000_000:
-                    raise HTTPException(status_code=400, detail="folder too large to import")
-                target = _safe_join(tmp_root, rel)
-                target.parent.mkdir(parents=True, exist_ok=True)
-                target.write_bytes(data)
-            if count == 0:
-                raise HTTPException(status_code=400, detail="the selected folder has no files")
-            txn = ctrl.import_agent(
-                tmp_root,
-                source_type=SourceType.FOLDER,
-                tenant_id=tenant,
-                original_filename=top or "agent",
-                agent_id=agent_id,
-            )
-        elif path:
-            src = Path(path)
-            txn = ctrl.import_agent(
-                src,
-                source_type=SourceType.FOLDER,
-                tenant_id=tenant,
-                original_filename=src.name,
-                agent_id=agent_id,
-            )
-        else:
-            raise HTTPException(
-                status_code=400, detail="provide a .zip, a folder, or a folder path"
-            )
+        txn = ctrl.import_agent(
+            src,
+            source_type=source_type,
+            tenant_id=tenant,
+            original_filename=original_filename,
+            agent_id=agent_id,
+        )
     except (ImportError_, _ob_paths.UnsafeIdentifierError, ArchiveSecurityError) as exc:
         # friendly 400 — never leak a stack trace for a bad/malicious upload
         raise HTTPException(status_code=400, detail=str(exc)) from exc
@@ -1747,6 +1750,82 @@ def agent_recheck(agent_id: str, tenant_id: str | None = None) -> dict:
     tenant = _tenant(tenant_id)
     _require_agent(tenant, agent_id)
     return _controller().recheck_agent(tenant, agent_id)
+
+
+@app.post("/api/agents/{agent_id}/update")
+async def stage_agent_update(
+    agent_id: str,
+    file: UploadFile | None = File(default=None),
+    files: list[UploadFile] | None = File(default=None),
+    path: str | None = Form(default=None),
+    tenant_id: str | None = Form(default=None),
+) -> dict:
+    """Adopt-an-agent-update (IMP-011): stage a candidate new version of an
+    already-imported agent (same upload shapes as import) and return its drift vs
+    the live baseline WITHOUT touching the live sealed source. The operator reviews
+    the drift, then POSTs ``/update/apply`` to adopt it or ignores it to keep the
+    current version. Imported source is never modified — the candidate is sealed
+    separately under ``staging/``."""
+    tenant = _tenant(tenant_id)
+    _require_agent(tenant, agent_id)
+    src, source_type, _ = await _materialize_upload(file, files, path)
+    try:
+        return _controller().stage_update(tenant, agent_id, src, source_type=source_type)
+    except (ImportError_, _ob_paths.UnsafeIdentifierError, ArchiveSecurityError) as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+class ApplyUpdateRequest(BaseModel):
+    acknowledge_drift: bool = False
+    approved_new_capabilities: list[str] = []
+    enabled_new_skills: list[str] = []
+
+
+@app.post("/api/agents/{agent_id}/update/apply")
+def apply_agent_update(
+    agent_id: str, req: ApplyUpdateRequest, tenant_id: str | None = None
+) -> dict:
+    """Adopt the staged candidate as the new live version. Governance carry-forward
+    is deny-by-default (unchanged approvals/enables carry over; drift-added items
+    stay denied unless approved here). A widening update is refused unless
+    ``acknowledge_drift`` is set (fail-closed). The prior version is archived
+    read-only for rollback."""
+    tenant = _tenant(tenant_id)
+    _require_agent(tenant, agent_id)
+    try:
+        return _controller().apply_update(
+            tenant,
+            agent_id,
+            acknowledge_drift=req.acknowledge_drift,
+            approved_new_capabilities=req.approved_new_capabilities,
+            enabled_new_skills=req.enabled_new_skills,
+        )
+    except ImportError_ as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@app.get("/api/agents/{agent_id}/versions")
+def agent_versions(agent_id: str, tenant_id: str | None = None) -> dict:
+    """List the live version and any archived prior versions available for rollback."""
+    tenant = _tenant(tenant_id)
+    _require_agent(tenant, agent_id)
+    return _controller().list_versions(tenant, agent_id)
+
+
+class RollbackRequest(BaseModel):
+    to_seq: int
+
+
+@app.post("/api/agents/{agent_id}/rollback")
+def rollback_agent(agent_id: str, req: RollbackRequest, tenant_id: str | None = None) -> dict:
+    """Restore a previously archived version as the new live version. The current
+    live version is archived first; fully reversible."""
+    tenant = _tenant(tenant_id)
+    _require_agent(tenant, agent_id)
+    try:
+        return _controller().rollback(tenant, agent_id, req.to_seq)
+    except ImportError_ as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
 
 
 class ApproveRequest(BaseModel):

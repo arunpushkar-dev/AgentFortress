@@ -64,6 +64,36 @@ skill means the drift **requires fresh operator approval** — new capabilities 
 auto-carried across an update (deny-by-default for drift). Every recheck/diff is
 audited (`update_drift_detected` / `update_no_drift`).
 
+### Adopting an update — stage → review → apply (+ carry-forward + rollback)
+
+Detecting drift is only half the job; the operator also needs a safe way to *adopt* a
+new version. The adopt path is **versioned and fully reversible**, and — like every
+other path — it never modifies the imported source: each version is a new sealed tree.
+
+1. **Stage** — `ImportController.stage_update(...)` (`POST /api/agents/{id}/update`,
+   same upload shapes as import: zip / folder / server path) seals the candidate under a
+   separate `staging/` area and returns its drift vs the live baseline. The live sealed
+   source and record are untouched; a prior staging area is replaced. The operator
+   reviews the returned drift before deciding.
+2. **Apply** — `ImportController.apply_update(...)`
+   (`POST /api/agents/{id}/update/apply`) adopts the staged candidate as the new live
+   version. It is **fail-closed**: a widening update is refused unless the operator
+   passes `acknowledge_drift=True`. Governance carry-forward is **deny-by-default** —
+   approvals/enables for capabilities and skills that are *unchanged* carry over
+   automatically; anything the drift *added or changed* stays denied/disabled unless the
+   operator explicitly approves it (`approved_new_capabilities` / `enabled_new_skills`).
+   The prior live version is archived read-only (byte-for-byte) under `versions/<seq>/`
+   as a rollback point, and the candidate's sealed tree becomes the new live `original/`.
+3. **Rollback** — `ImportController.rollback(...)` (`POST /api/agents/{id}/rollback`,
+   body `{"to_seq": N}`) restores any archived version as the new live version (the
+   current live version is archived first, so rollback is itself reversible).
+   `list_versions(...)` (`GET /api/agents/{id}/versions`) lists the live version and all
+   archived versions available for rollback.
+
+Each sealed version keeps its own integrity hashes, so `verify_integrity` holds for the
+live version after apply *and* after rollback. The adopt path is audited end-to-end
+(`update_staged` / `update_applied` / `update_apply_refused` / `update_rolled_back`).
+
 ## The non-negotiable: the imported agent is immutable
 
 The Fortress **adapts the environment around the agent; it never adapts the agent

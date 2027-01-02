@@ -427,6 +427,7 @@ class ImportTransaction:
     denied_capabilities: list[str] = field(default_factory=list)
     status_history: list[dict[str, str]] = field(default_factory=list)
     error_message: str = ""
+    version_seq: int = 1  # live-version sequence; bumped on each adopted update
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)

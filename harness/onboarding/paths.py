@@ -64,6 +64,34 @@ def record_path(tenant_id: str, agent_id: str) -> Path:
     return agent_import_dir(tenant_id, agent_id) / "import.json"
 
 
+# --- update-safety: staging + versioned archive (immutability preserved) ----- #
+# ``original/`` + ``import.json`` are always the CURRENT LIVE version. A candidate
+# update is sealed under ``staging/`` (never overwriting the live seal); on adopt the
+# prior live version is archived read-only under ``versions/<seq>/`` and the candidate
+# is promoted to ``original/``. Each version's sealed tree is immutable once written.
+def staging_dir(tenant_id: str, agent_id: str) -> Path:
+    return agent_import_dir(tenant_id, agent_id) / "staging"
+
+
+def staging_original_dir(tenant_id: str, agent_id: str) -> Path:
+    return staging_dir(tenant_id, agent_id) / "original"
+
+
+def staging_record_path(tenant_id: str, agent_id: str) -> Path:
+    return staging_dir(tenant_id, agent_id) / "stage.json"
+
+
+def versions_dir(tenant_id: str, agent_id: str) -> Path:
+    return agent_import_dir(tenant_id, agent_id) / "versions"
+
+
+def version_dir(tenant_id: str, agent_id: str, seq: int) -> Path:
+    """An archived prior version: ``<agent>/versions/<seq>/`` (seq is an integer)."""
+    if not isinstance(seq, int) or isinstance(seq, bool) or seq < 0:
+        raise UnsafeIdentifierError(f"unsafe version seq: {seq!r}")
+    return versions_dir(tenant_id, agent_id) / str(seq)
+
+
 def agent_runtime_dir(tenant_id: str, agent_id: str) -> Path:
     """``<runtime_root>/<tenant>/<agent>`` — Fortress-generated, separate from source."""
     validate_id(tenant_id, kind="tenant_id")

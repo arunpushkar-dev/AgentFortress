@@ -13,6 +13,7 @@ ever read; everything generated lands under the separate runtime dir.
 
 from __future__ import annotations
 
+import json
 import re
 import uuid
 from pathlib import Path
@@ -457,6 +458,245 @@ class ImportController:
             shutil.rmtree(staging, ignore_errors=True)
         self._emit_drift(tenant_id, agent_id, report, actor)
         return report.summary()
+
+    # ------------------------------------------------------------------ #
+    # adopt an agent update — stage → review drift → apply (+ rollback)
+    # ------------------------------------------------------------------ #
+    def stage_update(
+        self,
+        tenant_id: str,
+        agent_id: str,
+        source: str | Path,
+        *,
+        source_type: SourceType,
+        actor: str = "operator",
+    ) -> dict:
+        """Seal a candidate new version under ``staging/`` and report its drift vs the
+        live baseline. Does NOT touch the live sealed source or record; a prior staging
+        area (if any) is replaced. The operator reviews the returned drift, then calls
+        :meth:`apply_update` to adopt it (or ignores it to keep the current version)."""
+        import shutil
+
+        from harness.onboarding import drift as _drift
+
+        rec = self._require(tenant_id, agent_id)
+        staging = paths.staging_dir(tenant_id, agent_id)
+        if staging.exists():
+            shutil.rmtree(staging, ignore_errors=True)
+        staging_orig = paths.staging_original_dir(tenant_id, agent_id)
+        self._quarantine(source, source_type, staging_orig)
+        integ = compute_integrity(staging_orig)
+        analysis = self._analyze(staging_orig, agent_id, file_hashes=integ.file_hashes)
+        report = _drift.diff_surfaces(
+            _drift.surface_from_record(rec),
+            _drift.surface_from_analysis(analysis, package_hash=integ.agent_package_hash),
+            agent_id=agent_id,
+            tenant_id=tenant_id,
+            direction="agent-update",
+        )
+        paths.staging_record_path(tenant_id, agent_id).write_text(
+            json.dumps(
+                {
+                    "source_type": str(source_type),
+                    "package_hash": integ.agent_package_hash,
+                    "drift": report.summary(),
+                },
+                indent=2,
+            ),
+            encoding="utf-8",
+        )
+        OnboardingAudit(self._ledger).emit(
+            "update_staged",
+            tenant_id=tenant_id,
+            agent_id=agent_id,
+            actor=actor,
+            widens_governance=report.widens_governance,
+        )
+        return {"staged": True, "drift": report.summary()}
+
+    def apply_update(
+        self,
+        tenant_id: str,
+        agent_id: str,
+        *,
+        acknowledge_drift: bool = False,
+        approved_new_capabilities=None,
+        enabled_new_skills=None,
+        actor: str = "operator",
+    ) -> dict:
+        """Adopt the staged candidate as the new live version.
+
+        Governance carry-forward is deny-by-default: approvals/enables for capabilities
+        and skills that are UNCHANGED carry over; anything the drift added or changed is
+        denied/disabled unless the operator explicitly approves it here. If the update
+        widens governance and ``acknowledge_drift`` is not set, the call is refused
+        (fail-closed). The prior live version is archived read-only for rollback; the
+        imported source is never modified — the candidate is a new sealed version."""
+        import shutil
+
+        from harness.onboarding import drift as _drift
+
+        live = self._require(tenant_id, agent_id)
+        staging_orig = paths.staging_original_dir(tenant_id, agent_id)
+        if not (staging_orig.exists() and any(staging_orig.iterdir())):
+            raise ImportError_("no staged update to apply; call stage_update first")
+
+        integ = compute_integrity(staging_orig)
+        analysis = self._analyze(staging_orig, agent_id, file_hashes=integ.file_hashes)
+        report = _drift.diff_surfaces(
+            _drift.surface_from_record(live),
+            _drift.surface_from_analysis(analysis, package_hash=integ.agent_package_hash),
+            agent_id=agent_id,
+            tenant_id=tenant_id,
+            direction="agent-update",
+        )
+        if report.requires_reapproval and not acknowledge_drift:
+            OnboardingAudit(self._ledger).emit(
+                "update_apply_refused",
+                tenant_id=tenant_id,
+                agent_id=agent_id,
+                actor=actor,
+                reason="widens_governance",
+            )
+            raise ImportError_(
+                "update widens governance (new capability/tool/network/skill); "
+                "re-review required — apply with acknowledge_drift=True and approvals"
+            )
+
+        # --- carry-forward (deny-by-default) --- #
+        cand_caps = {c.name for c in analysis.capabilities}
+        cand_skill_ids = {s.skill_id for s in analysis.skills}
+        approved = (set(live.get("approved_capabilities", [])) & cand_caps) | (
+            set(approved_new_capabilities or []) & cand_caps
+        )
+        denied = cand_caps - approved
+        enabled = (
+            (set(live.get("enabled_skills", [])) & cand_skill_ids) - set(report.changed_skills)
+        ) | (set(enabled_new_skills or []) & cand_skill_ids)
+
+        old_seq = int(live.get("version_seq", 1))
+        new_seq = old_seq + 1
+
+        # --- build the new live record for the candidate --- #
+        txn = ImportTransaction(
+            import_id=uuid.uuid4().hex,
+            agent_id=agent_id,
+            tenant_id=tenant_id,
+            source_type=SourceType(live.get("source_type", str(SourceType.FOLDER))),
+            submitted_by=actor,
+            original_filename=live.get("original_filename", ""),
+            status=ImportStatus.APPROVED,
+            version_seq=new_seq,
+        )
+        txn.integrity = integ
+        txn.inventory = build_inventory(staging_orig, integ.file_hashes)
+        txn.analysis = analysis
+        txn.enabled_skills = sorted(enabled)
+        txn.approved_capabilities = sorted(approved)
+        txn.denied_capabilities = sorted(denied)
+        txn.status_history = [{"status": str(ImportStatus.APPROVED)}]
+
+        # --- promote: archive current live, move staging → original, save, regen --- #
+        original = paths.original_dir(tenant_id, agent_id)
+        vdir = paths.version_dir(tenant_id, agent_id, old_seq)
+        vdir.mkdir(parents=True, exist_ok=True)
+        shutil.move(str(original), str(vdir / "original"))
+        shutil.copy2(str(paths.record_path(tenant_id, agent_id)), str(vdir / "import.json"))
+        shutil.move(str(staging_orig), str(original))
+        shutil.rmtree(paths.staging_dir(tenant_id, agent_id), ignore_errors=True)
+        self.registry.save(txn)
+        rec = self.registry.load(tenant_id, agent_id)
+        write_config(_txn_from_rec(rec))
+
+        audit = OnboardingAudit(self._ledger)
+        audit.emit(
+            "update_applied",
+            tenant_id=tenant_id,
+            agent_id=agent_id,
+            actor=actor,
+            from_version=old_seq,
+            to_version=new_seq,
+            carried_capabilities=len(approved),
+            added_capabilities=len(report.added_capabilities),
+            widened=report.widens_governance,
+        )
+        audit.emit("policy_changed", tenant_id=tenant_id, agent_id=agent_id, actor=actor)
+        return {"applied": True, "version_seq": new_seq, "drift": report.summary(), "record": rec}
+
+    def list_versions(self, tenant_id: str, agent_id: str) -> dict:
+        """List the live version and any archived prior versions (for rollback)."""
+        live = self._require(tenant_id, agent_id)
+        versions = [
+            {
+                "seq": int(live.get("version_seq", 1)),
+                "live": True,
+                "package_hash": live.get("integrity", {}).get("agent_package_hash", "")[:12],
+                "status": live.get("status", ""),
+            }
+        ]
+        vroot = paths.versions_dir(tenant_id, agent_id)
+        if vroot.exists():
+            for d in sorted(vroot.iterdir(), key=lambda p: int(p.name) if p.name.isdigit() else -1):
+                recp = d / "import.json"
+                if recp.is_file() and d.name.isdigit():
+                    try:
+                        r = json.loads(recp.read_text(encoding="utf-8"))
+                    except json.JSONDecodeError:
+                        continue
+                    versions.append(
+                        {
+                            "seq": int(d.name),
+                            "live": False,
+                            "package_hash": r.get("integrity", {}).get("agent_package_hash", "")[
+                                :12
+                            ],
+                            "status": r.get("status", ""),
+                        }
+                    )
+        return {"agent_id": agent_id, "versions": sorted(versions, key=lambda v: v["seq"])}
+
+    def rollback(
+        self, tenant_id: str, agent_id: str, to_seq: int, *, actor: str = "operator"
+    ) -> dict:
+        """Restore a previously archived version as the new live version.
+
+        The current live version is archived first; the target version's sealed tree is
+        copied back (the archive is left intact for future rollback). The restored
+        version keeps its own prior approvals. Fully reversible."""
+        import shutil
+
+        live = self._require(tenant_id, agent_id)
+        to_seq = int(to_seq)
+        target = paths.version_dir(tenant_id, agent_id, to_seq)
+        if not (target / "original").exists() or not (target / "import.json").is_file():
+            raise ImportError_(f"no archived version {to_seq} for this agent")
+
+        old_seq = int(live.get("version_seq", 1))
+        original = paths.original_dir(tenant_id, agent_id)
+        # archive current live under its own seq
+        vdir = paths.version_dir(tenant_id, agent_id, old_seq)
+        vdir.mkdir(parents=True, exist_ok=True)
+        if (vdir / "original").exists():
+            shutil.rmtree(vdir / "original", ignore_errors=True)
+        shutil.move(str(original), str(vdir / "original"))
+        shutil.copy2(str(paths.record_path(tenant_id, agent_id)), str(vdir / "import.json"))
+        # restore the target (copy — leave the archive intact)
+        shutil.copytree(str(target / "original"), str(original))
+        rec = json.loads((target / "import.json").read_text(encoding="utf-8"))
+        rec["version_seq"] = old_seq + 1
+        rec["status"] = str(ImportStatus.APPROVED)
+        rec.setdefault("status_history", []).append({"status": str(ImportStatus.APPROVED)})
+        self.registry.save_dict(rec)
+        write_config(_txn_from_rec(rec))
+        OnboardingAudit(self._ledger).emit(
+            "update_rolled_back",
+            tenant_id=tenant_id,
+            agent_id=agent_id,
+            actor=actor,
+            restored_from=to_seq,
+            new_version=old_seq + 1,
+        )
+        return {"rolled_back": True, "restored_from": to_seq, "version_seq": old_seq + 1}
 
     def _emit_drift(self, tenant_id: str, agent_id: str, report, actor: str) -> None:
         OnboardingAudit(self._ledger).emit(

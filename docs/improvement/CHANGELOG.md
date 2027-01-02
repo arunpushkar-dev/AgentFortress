@@ -7,6 +7,28 @@ this project is pre-1.0 and versioning is not yet tagged.
 ## [Unreleased]
 
 ### Added
+- **IMP-011 (slice 3) — adopt-an-agent-update path (stage → review → apply +
+  carry-forward + rollback).** Completes the two-way update story: an imported agent's
+  new version can now be **safely adopted** (or rolled back) under governance instead of
+  delete-and-reimport, which reset all approvals. Adds **versioned sealed storage** — the
+  live sealed copy stays at `original/`, a candidate is staged under `staging/`, and prior
+  versions are archived read-only under `versions/<seq>/` (`ImportTransaction.version_seq`;
+  `paths.py` helpers). Four new `ImportController` methods: `stage_update()` (seal the
+  candidate, return its drift vs the live baseline, **never touch the live source/record**),
+  `apply_update()` (adopt — **fail-closed**: a widening update is refused unless the operator
+  passes `acknowledge_drift`; **deny-by-default carry-forward**: approvals/enables for
+  *unchanged* capabilities and skills carry over, while anything the drift added or changed
+  stays denied/disabled unless explicitly approved here; the prior version is archived
+  byte-identical as a rollback point), `list_versions()`, and `rollback()` (restore any
+  archived version — itself reversible, since the current live version is archived first).
+  The imported source is never modified — each version is a distinct sealed tree, so
+  `verify_integrity` holds after both apply and rollback. New audit events
+  `update_staged` / `update_applied` / `update_apply_refused` / `update_rolled_back`.
+  Surfaced over the API: `POST /api/agents/{id}/update` (stage, same upload shapes as
+  import), `POST …/update/apply`, `GET …/versions`, `POST …/rollback`; the upload
+  materialization is factored into a shared `_materialize_upload` helper. 4 new adopt tests
+  (339 passed / 2 skipped) + 1 IMP-011 improvement eval (31 evals, gates green).
+  `docs/AGENT_ONBOARDING.md` gains an adopt/rollback lifecycle section.
 - **IMP-011 (slice 2) — two-way update-safety drift detection.** Implements the
   "two-way update safety" half of the Platform & Framework Independence invariant
   (PROTOCOL §16a). New `harness/onboarding/drift.py` projects an analysis onto a

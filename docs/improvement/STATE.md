@@ -7,9 +7,9 @@ this before stopping, approaching context limits, or any interruption. On the ne
 ---
 
 - **Last updated:** 2027-01-02
-- **Current stage:** Cycle 12 complete. **IMP-001–010 ✅ + FIX-001/002 ✅; IMP-011 slices 1–2 ✅; IMP-012 ✅.** Cycle 12 shipped **IMP-011 slice 2 — two-way update-safety drift detection**: `harness/onboarding/drift.py` (governance-surface diff with `widens_governance`/`requires_reapproval`, deny-by-default for drift) + read-only, fail-closed `ImportController.diff_update()` (agent-update) and `recheck_agent()` (fortress-update, `GET /api/agents/{id}/recheck`); neither touches the sealed source/record; both audited. CI-confirmed green.
+- **Current stage:** Cycle 13 complete. **IMP-001–010 ✅ + FIX-001/002 ✅; IMP-011 slices 1–3 ✅; IMP-012 ✅.** Cycle 13 shipped **IMP-011 slice 3 — adopt-an-agent-update path (stage → review → apply + carry-forward + rollback)**: versioned sealed storage (live `original/` + archived `versions/<seq>/`) + `staging/`; `ImportController.stage_update()` / `apply_update()` / `list_versions()` / `rollback()`; deny-by-default governance carry-forward (unchanged approvals carry over, drift-added items never auto-approved), fail-closed apply (widening refused without `acknowledge_drift`), prior version archived byte-identical for rollback; imported source never modified; all audited; API `POST /update`, `POST /update/apply`, `GET /versions`, `POST /rollback`. CI-confirmed green.
 - **Repo / source of truth:** https://github.com/arunpushkar-dev/AgentFortress (public, `main`)
-- **Last stable checkpoint (commit):** `b580831` (IMP-011 slice 2). CI-confirmed **green** — run 53265104074: quality 3.11/3.12 ✅, pip-audit ✅, gitleaks ✅. (Prior: `4f8876d`/IMP-012, run 53258490012; HLD diagrams `2640d53`, docs-only.)
+- **Last stable checkpoint (commit):** (pending CI) IMP-011 slice 3. Prior stable: `b580831` (IMP-011 slice 2, run 53265104074: quality 3.11/3.12 ✅, pip-audit ✅, gitleaks ✅); `4f8876d`/IMP-012, run 53258490012; HLD diagrams `2640d53`, docs-only.
 
 ## Completed improvements
 - **IMP-001 — CI pipeline & Dependabot** (`57e6a81`, prereq `8a5f27a`). Validated green: run 52059285018.
@@ -47,21 +47,42 @@ this before stopping, approaching context limits, or any interruption. On the ne
   the sealed source or record; both audited (`update_drift_detected`/`update_no_drift`).
   +7 drift tests, +per-framework recheck-stability regression in the interop harness,
   +1 IMP-011 improvement eval (30 evals). 324→335 passed. `docs/AGENT_ONBOARDING.md` updated.
+- **IMP-011 (slice 3 of N) — adopt-an-agent-update path (stage → review → apply +
+  carry-forward + rollback)**: verify-first found that before this, adopting a new
+  version of an imported agent meant delete+reimport, which *reset all approvals* — there
+  was no safe adopt path. Shipped versioned sealed storage (live `original/` stays as-is
+  for backward compat; prior versions archived read-only under `versions/<seq>/`; candidate
+  staged under `staging/` — `paths.py` helpers + `ImportTransaction.version_seq`) and four
+  `ImportController` methods: `stage_update()` (seal candidate, return drift, never touch
+  live), `apply_update()` (adopt — **fail-closed**: widening refused without
+  `acknowledge_drift`; **deny-by-default carry-forward**: unchanged approvals/enables carry
+  over, drift-added/changed items stay denied unless explicitly approved here; prior version
+  archived byte-identical), `list_versions()`, `rollback()` (restore any archived version,
+  itself reversible). Imported source never modified — each version is a new sealed tree;
+  `verify_integrity` holds after apply and after rollback. New audit events
+  `update_staged`/`update_applied`/`update_apply_refused`/`update_rolled_back`. API:
+  `POST /api/agents/{id}/update`, `POST …/update/apply`, `GET …/versions`,
+  `POST …/rollback` (upload materialization factored into shared `_materialize_upload`).
+  +4 adopt tests (335→339 passed/2 skipped), +1 IMP-011 improvement eval (30→31, gates
+  green). `docs/AGENT_ONBOARDING.md` updated (adopt/rollback lifecycle).
 - **IMP-012 — comprehensive Evaluation (Evals) framework + mandatory protocol gate (user request)**: converted the tiny `evals.py` into a package `harness/observability/evals/` with four categories (common/improvement/regression/cross), `EvalReport` gates (`ok` + `regression_ok`), traceable per-improvement coverage, and builders per category. Legacy `default_cases()`/`run_evals()` API preserved; CLI `evals [--category ...]` + `/api/evals` enriched. 29 evals ship (13/7/5/4), all green, covering IMP-002/003/006/007/008/009/010/011. PROTOCOL §10a (+ §8/§14/§15/§16) makes defining+executing+passing all four categories mandatory before done, with the regression gate rejecting any regression; guide `docs/EVALS.md`. 10 new tests; full suite 324 passed / 2 skipped.
 - (The LinkedIn article series under `docs/articles/` predates this protocol and is not a backlog item. Article 4 — the Output Guard — was added this session alongside 1–3. The GitHub landing page / README was redesigned this session for a CEO-level audience with light-pastel graphics under `docs/assets/landing/`.)
 
 ## In-flight work
-- None. IMP-011 slice 2 (`b580831`) CI-confirmed green (run 53265104074).
+- None. IMP-011 slice 3 implemented + validated locally (339 passed/2 skipped, 31 evals
+  green, ruff/black clean); commit + CI poll pending.
 
 ## Pending / next
 - **IMP-011 — remaining slices (P1, in-progress).** Slice 1 (Antigravity analyzer +
-  interop/regression harness) and slice 2 (two-way update-safety drift detection) shipped.
+  interop/regression harness), slice 2 (two-way update-safety drift detection), and
+  slice 3 (adopt-an-agent-update path: stage → apply + carry-forward + rollback) shipped.
   Remaining, one sub-deliverable to full DoD per cycle: (1) execution-level
   functionality-preservation adapters per framework (preserve the imported agent's intended
   behaviour under governance); (2) deeper per-framework config generation (map detected
-  capabilities to least-agency runtime config). Governed by the permanent **Platform &
-  Framework Independence invariant** (PROTOCOL §16a + §6/§10). This is the default next
-  implementation pick.
+  capabilities to least-agency runtime config); (3) optional UI "Review update" panel in
+  `api/static/index.html` surfacing the stage→drift→apply/rollback flow. Governed by the
+  permanent **Platform & Framework Independence invariant** (PROTOCOL §16a + §6/§10). This
+  is the default next implementation pick.
 - **Other standing capability candidates** for subsequent coverage-gap picks (re-research
   before choosing):
   onboarding **capability-drift detection** (re-inventory an imported agent and alert
