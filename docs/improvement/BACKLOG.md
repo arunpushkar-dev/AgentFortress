@@ -16,8 +16,8 @@ version-controlled source of truth for the improvement process.
 |---|---|
 | Total items | 11 |
 | Done | 10 |
-| In progress / partial | 0 |
-| Researched (queued, not yet implemented) | 1 |
+| In progress / partial | 1 (IMP-011, slice 1 ✅) |
+| Researched (queued, not yet implemented) | 0 |
 | Unplanned defects fixed (CI-caught) | 2 |
 
 ### Sequencing decision (user, 2026-12-27)
@@ -359,12 +359,20 @@ enforcement *inside* it. Hygiene is P1/P2 and release-blocking, so it leads.
   content denylists (e.g. per-tool regex policy) remain a possible config-side extension;
   shell command-injection stays `execution_check`'s + the sandbox's domain.
 
-### IMP-011 — Platform- & framework-agnostic agent import & integration — **P1** — `researched` (queued)
+### IMP-011 — Platform- & framework-agnostic agent import & integration — **P1** — `in-progress` (slice 1 ✅)
 > **Added by user request (2027-01-02).** Also codified as a **permanent architectural
 > invariant** — "Platform & Framework Independence" — in PROTOCOL §16a (+ §6/§10),
 > `docs/AGENT_ONBOARDING.md`, `README.md` (principle #9) and `CLAUDE.md`. Every future
 > improvement is evaluated against it; compatibility/interoperability/regression testing
 > is mandatory for changes touching import/onboarding/runtime/tools/guardrails.
+>
+> **Slice 1 delivered (cycle 10):** `AntigravityAnalyzer` (`harness/onboarding/analyzers/antigravity.py`,
+> registered in `default_analyzers()` — no `harness/` internals changed) + the standing
+> per-framework interop/regression harness (`tests/test_interop_frameworks.py`, +12 offline
+> tests, 303→315). This closes acceptance criteria #1 (Antigravity imports/detects/governs)
+> and establishes the harness for #2/#4/#5. `docs/AGENT_ONBOARDING.md` updated. **Remaining
+> slices (still P1, next picks):** execution-level functionality-preservation adapters per
+> framework; deeper per-framework config generation; two-way update-safety diffing.
 
 - **Objective:** AgentFortress must seamlessly **import, integrate, and govern** any AI
   agent irrespective of the platform/framework/stack it was built on (incl. Claude Code,

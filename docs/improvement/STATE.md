@@ -7,9 +7,9 @@ this before stopping, approaching context limits, or any interruption. On the ne
 ---
 
 - **Last updated:** 2027-01-02
-- **Current stage:** Cycle 9 complete. **IMP-001–010 ✅ + FIX-001/002 ✅.** Cycle 9 shipped **IMP-010 — per-tool argument screening (ASI02)** and fixed **FIX-002** (a ruff failure the landing-page commit left on CI). CI-confirmed green.
+- **Current stage:** Cycle 10 in progress. **IMP-001–010 ✅ + FIX-001/002 ✅; IMP-011 first slice ✅.** Cycle 10 shipped the first self-contained slice of **IMP-011 — platform/framework-agnostic import**: the **Google Antigravity analyzer** (`harness/onboarding/analyzers/antigravity.py`, registered in `default_analyzers()`) + a standing **per-framework interop/regression harness** (`tests/test_interop_frameworks.py`). Local validation green (315 passed / 2 skipped; ruff + black clean); commit/push + CI confirmation pending.
 - **Repo / source of truth:** https://github.com/arunpushkar-dev/AgentFortress (public, `main`)
-- **Last stable checkpoint (commit):** `f9059bb` (IMP-010 + FIX-002). CI-confirmed **green** — run 53252996084: quality 3.11/3.12 ✅, pip-audit ✅, gitleaks ✅. (This run also cleared the red `f30f75b` landing-page commit. Prior: `c9ff180`/IMP-009, run 53250868546.)
+- **Last stable checkpoint (commit):** `f9059bb` (IMP-010 + FIX-002). CI-confirmed **green** — run 53252996084: quality 3.11/3.12 ✅, pip-audit ✅, gitleaks ✅. (This run also cleared the red `f30f75b` landing-page commit. Prior: `c9ff180`/IMP-009, run 53250868546.) The IMP-011-slice commit that follows is not yet CI-confirmed.
 
 ## Completed improvements
 - **IMP-001 — CI pipeline & Dependabot** (`57e6a81`, prereq `8a5f27a`). Validated green: run 52059285018.
@@ -23,20 +23,38 @@ this before stopping, approaching context limits, or any interruption. On the ne
 - **IMP-008 — session resource budgets (LLM10, capability track)**: research found LLM10 the one declared-but-unenforced control (`max_cost_usd_per_session` promised, never enforced). Enforced cost + opt-in token/wall-clock caps at the gate (`resources_check`, audited) and as a pre-model-call loop stop (`SessionGuard.budget_status` → `resource_budget`). Live metrics threaded via runtime. 4 new offline tests; offline suite unaffected (cost=0). SECURITY.md LLM10 row corrected.
 - **IMP-009 — network egress enforcement (LLM02: exfiltration & SSRF, capability track)**: cycle-8 fresh research (OWASP Agentic Top 10 2026, CSA Muse egress-bypass note) flagged egress as a first-class security boundary. Verify-first found `execution.network_egress` declared in every profile + configured in all three shipped profiles but enforced ONLY in the onboarding sandbox, never at the running fortress's engine (`http_get` was "egress-gated later"). New `guardrails/checks/network_check.py` (appended to `DEFAULT_CHECKS`) enforces `deny`/`allowlist`/`scope-only` at the gate on tool-call + sandbox-URL destinations; default-deny, fail-closed, abstains on non-networked actions. Authorized scope threaded from `ScopeStore` via `SessionGuard`. 7 new offline tests; full suite 296 passed / 2 skipped; demo re-run green. SECURITY.md LLM02 row updated. Residual (documented): destination policy ≠ content inspection → layers with the Output Guard + sandbox proxy.
 - **IMP-010 — per-tool argument screening (ASI02/LLM06, capability track)**: verify-first found `tools.per_tool_arg_validation` declared in every profile but read by no check — `tools_check` gated *which* tool runs, nothing gated argument *content* (registry `validate_args` is schema-only, post-gate). New `guardrails/checks/tool_args_check.py` (in `DEFAULT_CHECKS`) screens tool-call args at the gate when the flag is on: control/NUL bytes (any arg), path traversal/absolute/home/UNC paths (path-typed keys), oversize (>100k chars); recurses nested dict/list; fail-closed; abstains when off / non-tool-call / clean. 7 new offline tests; suite 303 passed/2 skipped; demo green. SECURITY.md ASI02 row updated.
+- **IMP-011 (slice 1 of N) — platform/framework-agnostic import, first slice**: verify-first
+  found onboarding already detects LangGraph/LangChain/Codex/Claude Code/CrewAI/AutoGen/
+  Semantic Kernel — the real gaps were (a) no Google Antigravity analyzer and (b) no
+  standing per-framework interop/regression harness. Shipped both: `AntigravityAnalyzer`
+  (`.agents/` layout or `type: antigravity`/`base_agent`/`agent_config`/`allowed_tools`
+  manifest → skills from `SKILL.md`, model dep w/ `google` provider inference, `antigravity:<tool>`
+  tool deps + `tool.invoke` caps, `environment.network` allowlist → net deps, and
+  `ANTIGRAVITY_WILDCARD_TOOLS` / `ANTIGRAVITY_NO_EGRESS_POLICY` findings), registered in
+  `analyzers/__init__.py::default_analyzers()` — **no `harness/` internals changed**;
+  `tests/test_interop_frameworks.py` parametrizes import + source-immutability +
+  deny-by-default across LangGraph/Claude Code/Codex/Antigravity fixtures and asserts
+  every named platform has a drop-in analyzer. +12 offline tests (303→315). `docs/AGENT_ONBOARDING.md`
+  updated (Antigravity section + detected-frameworks list). Remaining slices: execution-level
+  functionality-preservation adapters per framework, deeper per-framework config generation,
+  two-way update-safety diffing.
 - (The LinkedIn article series under `docs/articles/` predates this protocol and is not a backlog item. Article 4 — the Output Guard — was added this session alongside 1–3. The GitHub landing page / README was redesigned this session for a CEO-level audience with light-pastel graphics under `docs/assets/landing/`.)
 
 ## In-flight work
-- None. IMP-010 + FIX-002 CI-confirmed green (run 53252996084); the earlier red
-  landing-page commit is cleared.
+- **IMP-011 slice 1** (Antigravity analyzer + interop harness): local validation green;
+  commit/push + CI confirmation pending. IMP-010 + FIX-002 already CI-confirmed green
+  (run 53252996084).
 
 ## Pending / next
-- **QUEUED (user request, 2027-01-02) — IMP-011 — Platform- & framework-agnostic agent
-  import & integration (P1, `researched`).** Researched and specified in BACKLOG; also
-  codified as the **permanent "Platform & Framework Independence" invariant** (PROTOCOL
-  §16a + §6/§10, `docs/AGENT_ONBOARDING.md`, `README.md` #9, `CLAUDE.md`). Not yet
-  implemented — it is large/multi-cycle; implement incrementally (first: Google
-  Antigravity analyzer + the per-framework interop/regression fixture harness), one
-  sub-deliverable to full DoD at a time. This is the default next implementation pick.
+- **IMP-011 — remaining slices (P1, in-progress).** Slice 1 (Antigravity analyzer +
+  per-framework interop/regression harness) shipped this cycle. Remaining, one
+  sub-deliverable to full DoD per cycle: (1) execution-level functionality-preservation
+  adapters per framework (preserve the imported agent's intended behaviour under
+  governance); (2) deeper per-framework config generation (map detected capabilities to
+  least-agency runtime config); (3) two-way update-safety diffing (re-import after an
+  agent update, or after an AgentFortress update, without breaking compatibility). Governed
+  by the permanent **Platform & Framework Independence invariant** (PROTOCOL §16a + §6/§10).
+  This is the default next implementation pick.
 - **Other standing capability candidates** for subsequent coverage-gap picks (re-research
   before choosing):
   onboarding **capability-drift detection** (re-inventory an imported agent and alert

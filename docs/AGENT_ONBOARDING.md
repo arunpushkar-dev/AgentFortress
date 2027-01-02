@@ -35,9 +35,10 @@ release, and every future change is evaluated against it:
 
 Compatibility, interoperability, and **regression testing against a per-framework
 imported-agent fixture suite** is mandatory for any change touching import/onboarding,
-the runtime, tools, or guardrails. (Roadmap: **IMP-011** extends this from detection to
-execution-level preservation + a standing interop/regression harness, and adds the
-Google Antigravity analyzer.)
+the runtime, tools, or guardrails. (**IMP-011**, first slice shipped: a standing
+per-framework interop/regression harness (`tests/test_interop_frameworks.py`) plus the
+Google Antigravity analyzer. Remaining slices extend this from detection to
+execution-level functionality-preservation adapters and two-way update-safety diffing.)
 
 ## The non-negotiable: the imported agent is immutable
 
@@ -115,7 +116,8 @@ If Docker is unavailable it degrades gracefully to static-only and says so.
 **Languages/runtimes:** Python, JavaScript/TypeScript, Java, Go, Rust, Shell, and
 **unknown/custom** (always supported — framework detection is optional).
 **Frameworks detected:** LangGraph, LangChain, OpenAI Agents SDK, Google ADK,
-CrewAI, AutoGen, Semantic Kernel, MCP, A2A, **Claude Code** (else `custom`).
+CrewAI, AutoGen, Semantic Kernel, MCP, A2A, **Claude Code**, **Google Antigravity**
+(else `custom`).
 
 **Codex projects** (`AGENTS.md` + `.codex/config.toml`) are first-class:
 `CodexAnalyzer` detects the framework, parses the TOML config (`model`/
@@ -133,6 +135,17 @@ Anthropic model dependency), surfaces `.claude/commands/*.md` as workflow skills
 reads `.claude/skills/*/SKILL.md` as skills, flags `settings.json` hooks as shell
 execution, and picks up `.mcp.json` servers — all without modifying any `.claude`
 file.
+
+**Google Antigravity projects** (an `.agents/` layout, or a JSON manifest declaring
+`type: antigravity` / an `antigravity` base agent / an `agent_config` / an
+`allowed_tools` list) are first-class: `AntigravityAnalyzer` reads
+`.agents/skills/<name>/SKILL.md` as skills, treats `AGENTS.md` as evidence, maps a
+managed-agent model block to a model dependency (inferring the `google` provider for
+`gemini`/`antigravity` models), turns each `allowed_tools` entry into a
+`antigravity:<tool>` tool dependency + a `tool.invoke` capability, maps an
+`environment.network` allowlist to network dependencies, and flags dangerous
+governance — a wildcard (`*`) tool grant (`ANTIGRAVITY_WILDCARD_TOOLS`) and an absent
+egress policy (`ANTIGRAVITY_NO_EGRESS_POLICY`) — all without modifying any source file.
 **Dependency manifests:** requirements.txt, pyproject.toml, Pipfile, package.json,
 go.mod, Cargo.toml, pom.xml, build.gradle.
 **Skill formats:** `SKILL.md`/`skill.md` (+ YAML frontmatter) in a folder,

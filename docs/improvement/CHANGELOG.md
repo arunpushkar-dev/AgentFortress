@@ -7,6 +7,25 @@ this project is pre-1.0 and versioning is not yet tagged.
 ## [Unreleased]
 
 ### Added
+- **IMP-011 (slice 1) — Google Antigravity analyzer + per-framework interop/regression
+  harness.** First self-contained slice of the platform/framework-agnostic import
+  invariant. `harness/onboarding/analyzers/antigravity.py` (`AntigravityAnalyzer`,
+  registered in `analyzers/__init__.py::default_analyzers()` — **no `harness/` internals
+  changed**) statically onboards Google Antigravity agents: detects them by `.agents/`
+  layout or a `type: antigravity` / `base_agent` / `agent_config` / `allowed_tools`
+  manifest; derives skills from `.agents/skills/<name>/SKILL.md`, a model dependency
+  (inferring the `google` provider for `gemini`/`antigravity` models), `antigravity:<tool>`
+  tool dependencies + `tool.invoke` capabilities from `allowed_tools`, and network
+  dependencies from an `environment.network` allowlist; flags dangerous governance —
+  wildcard tool grants (`ANTIGRAVITY_WILDCARD_TOOLS`) and absent egress policy
+  (`ANTIGRAVITY_NO_EGRESS_POLICY`) — all without modifying imported source. New
+  `tests/test_interop_frameworks.py` is a standing per-framework harness: it parametrizes
+  import + source-immutability + deny-by-default across LangGraph / Claude Code / Codex /
+  Antigravity fixtures and asserts every named platform has a drop-in analyzer. +12
+  offline tests (303 → 315 passed / 2 skipped); ruff + black clean. `docs/AGENT_ONBOARDING.md`
+  updated (Antigravity section + detected-frameworks list). Remaining IMP-011 slices:
+  execution-level functionality-preservation adapters, deeper per-framework config
+  generation, two-way update-safety diffing.
 - **Platform & Framework Independence — permanent architectural invariant** (user
   request, 2027-01-02). Codified that AgentFortress must import, integrate and govern
   agents from *any* platform/framework (Claude Code, Codex, Google Antigravity,

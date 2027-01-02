@@ -9,6 +9,7 @@ here — nothing else in the pipeline changes. See ``docs/AGENT_ONBOARDING.md``.
 from __future__ import annotations
 
 from harness.onboarding.analyzer import AgentAnalyzer
+from harness.onboarding.analyzers.antigravity import AntigravityAnalyzer
 from harness.onboarding.analyzers.claude_code import ClaudeCodeAnalyzer
 from harness.onboarding.analyzers.codex import CodexAnalyzer
 from harness.onboarding.analyzers.data_access import DataAccessAnalyzer
@@ -32,6 +33,7 @@ def default_analyzers() -> list[AgentAnalyzer]:
         FrameworkAnalyzer(),
         ClaudeCodeAnalyzer(),
         CodexAnalyzer(),
+        AntigravityAnalyzer(),
         DependencyAnalyzer(),
         ModelAnalyzer(),
         ToolCapabilityAnalyzer(),
@@ -55,6 +57,7 @@ __all__ = [
     "FrameworkAnalyzer",
     "ClaudeCodeAnalyzer",
     "CodexAnalyzer",
+    "AntigravityAnalyzer",
     "DependencyAnalyzer",
     "ModelAnalyzer",
     "ToolCapabilityAnalyzer",
