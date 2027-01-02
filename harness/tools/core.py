@@ -3,8 +3,9 @@
 These register into the GLOBAL_REGISTRY. File tools are confined to the FTE's
 scoped workspace (path-escape attempts are refused). ``bash`` is a Phase-2
 placeholder - real shell execution only ever happens inside the Docker sandbox
-(Phase 5). ``http_get``/``dns_lookup`` touch the network and are governed by the
-execution/egress guardrails once those land (Phase 5).
+(Phase 5). ``http_get``/``dns_lookup`` touch the network; their destinations are
+governed in CODE by the network-egress guardrail (LLM02) at the gate, before the
+call runs (default-deny; see ``guardrails/checks/network_check.py``).
 """
 
 from __future__ import annotations
@@ -75,7 +76,7 @@ def bash(ctx: ToolContext, command: str) -> ToolResult:
 
 @tool
 def http_get(ctx: ToolContext, url: str, timeout: int = 15) -> ToolResult:
-    """HTTP GET a URL and return status + a truncated body (network; egress-gated later)."""
+    """HTTP GET a URL and return status + a truncated body (network; egress-gated at the guardrail gate)."""
     import urllib.error
     import urllib.request
 

@@ -6,10 +6,10 @@ this before stopping, approaching context limits, or any interruption. On the ne
 
 ---
 
-- **Last updated:** 2026-12-27
-- **Current stage:** Cycle 7 complete. **ENTIRE BACKLOG DONE: IMP-001–008 ✅ + FIX-001 ✅.** Hygiene + capability track both complete. Clean, fully-green checkpoint.
+- **Last updated:** 2027-01-02
+- **Current stage:** Cycle 8 complete (local). **IMP-001–009 ✅ + FIX-001 ✅.** Cycle 8 ran fresh discovery (backlog was exhausted) → picked + shipped **IMP-009 — network egress enforcement (LLM02: exfiltration & SSRF)**, the third leg of the lethal trifecta. Local validation green; **CI confirmation pending** (see below).
 - **Repo / source of truth:** https://github.com/arunpushkar-dev/AgentFortress (public, `main`)
-- **Last stable checkpoint (commit):** `a772354` (IMP-008). CI-confirmed **green** — run 52152025718: quality 3.11/3.12 ✅, pip-audit ✅, gitleaks ✅. IMP-007 also green (run 52150903711).
+- **Last stable checkpoint (commit):** `a772354` (IMP-008), CI-green (run 52152025718). IMP-009 committed this cycle; awaiting CI green for the next checkpoint note.
 
 ## Completed improvements
 - **IMP-001 — CI pipeline & Dependabot** (`57e6a81`, prereq `8a5f27a`). Validated green: run 52059285018.
@@ -21,26 +21,26 @@ this before stopping, approaching context limits, or any interruption. On the ne
 - **IMP-005 — Docker sandbox conformance validator**: verify-first found it already implemented+wired (`DockerSandboxValidator`, egress proxy, API). Closed real gaps: corrected stale `docs/AGENT_ONBOARDING.md` (was "unsupported") and added the first LIVE, opt-in integration test (`AGENTFORTRESS_LIVE_SANDBOX_TESTS=1`): imported agent booted in container; proxy observed+denied an undeclared host; mismatch flagged. CI green (run 52149887077); suite stays offline (skips without the flag).
 - **IMP-007 — optional OpenTelemetry export**: `harness/observability/otel.py` (`build_exporter` + `OtelExporter`) ships a `session` span (metrics as attributes) + child spans over OTLP/HTTP. Off by default (`OtelConfig`/`observability.otel`), no core dep (opt-in `agentfortress[otel]` extra), lazy import, graceful no-op. Wired via `SessionObserver.flush()` + API `_run_session`. 6 new tests (emission via importorskip/in-memory exporter).
 - **IMP-008 — session resource budgets (LLM10, capability track)**: research found LLM10 the one declared-but-unenforced control (`max_cost_usd_per_session` promised, never enforced). Enforced cost + opt-in token/wall-clock caps at the gate (`resources_check`, audited) and as a pre-model-call loop stop (`SessionGuard.budget_status` → `resource_budget`). Live metrics threaded via runtime. 4 new offline tests; offline suite unaffected (cost=0). SECURITY.md LLM10 row corrected.
-- (The LinkedIn article series under `docs/articles/` predates this protocol and is not a backlog item.)
+- **IMP-009 — network egress enforcement (LLM02: exfiltration & SSRF, capability track)**: cycle-8 fresh research (OWASP Agentic Top 10 2026, CSA Muse egress-bypass note) flagged egress as a first-class security boundary. Verify-first found `execution.network_egress` declared in every profile + configured in all three shipped profiles but enforced ONLY in the onboarding sandbox, never at the running fortress's engine (`http_get` was "egress-gated later"). New `guardrails/checks/network_check.py` (appended to `DEFAULT_CHECKS`) enforces `deny`/`allowlist`/`scope-only` at the gate on tool-call + sandbox-URL destinations; default-deny, fail-closed, abstains on non-networked actions. Authorized scope threaded from `ScopeStore` via `SessionGuard`. 7 new offline tests; full suite 296 passed / 2 skipped; demo re-run green. SECURITY.md LLM02 row updated. Residual (documented): destination policy ≠ content inspection → layers with the Output Guard + sandbox proxy.
+- (The LinkedIn article series under `docs/articles/` predates this protocol and is not a backlog item. Article 4 — the Output Guard — was added this session alongside 1–3.)
 
 ## In-flight work
-- None. Cycle 7 closed cleanly; IMP-008 CI-confirmed green.
+- **IMP-009 pushed; CI confirmation pending.** Local validation complete (full suite
+  296/2-skip green, ruff/black clean, demo green). Awaiting the GitHub Actions run to
+  confirm green on py3.11/3.12 + pip-audit + gitleaks, then a checkpoint-note commit
+  (same pattern as prior cycles' `5ddb16e`).
 
 ## Pending / next
-- **BACKLOG EXHAUSTED.** All 8 planned items (IMP-001–008) + FIX-001 are done and
-  CI-green; hygiene and the capability track are both complete. There is no queued
-  work. A future `Improve` should begin by **re-running discovery/research** (PROTOCOL
-  §7/§14 steps 4–5) to propose the next backlog from the current state — the earlier
-  IMP-008 research also surfaced further candidate guardrails worth proposing then:
-  egress allow-listing (SSRF/exfil), per-tool argument injection screening,
-  onboarding capability-drift detection, human-in-the-loop approval routing, and a
-  tail-truncation anchor for the audit ledger (external/signed head).
-- **Capability track (user decision 2026-12-27):** after the hygiene backlog above
-  is complete, run **IMP-008** — an ASI coverage-gap research pass that *picks* (not
-  pre-picks) the highest-value **new guardrail/feature** to grow the fortress's
-  security capabilities, then ships it to full DoD. Hygiene leads because it is
-  P1/P2 and release-blocking; the capability track adds enforcement inside the
-  fortress.
+- **Next `Improve` — continue the capability track via fresh discovery.** IMP-009
+  closed the exfiltration leg; the standing candidate list for the next coverage-gap
+  pick (re-research before choosing): **per-tool argument injection screening**
+  (ASI02 — validate/deny dangerous tool arguments, e.g. path traversal, SSRF-in-args
+  beyond host, command injection); onboarding **capability-drift detection**
+  (re-inventory an imported agent and alert on new capabilities vs the sealed
+  baseline); **human-in-the-loop approval routing** (surface `needs_approval`
+  decisions to an operator queue end-to-end); **audit-ledger tail-truncation anchor**
+  (external/signed head to close IMP-006's documented residual). Re-run PROTOCOL
+  §14 steps 4–5 to validate/re-prioritise before implementing.
 - **Blocked:** none. (IMP-002 LICENSE resolved: BSL 1.1, anti-competition grant.)
 
 ## Key decisions / notes

@@ -39,7 +39,7 @@ constraints are enforced in **code**, never merely requested in a prompt.
 | ASI08 Cascading Failures | delegation-depth cap, per-turn tool-call cap | `guardrails/checks/collaboration_check.py`, `resources_check.py` |
 | ASI09 Human-Agent Trust Exploitation | human-approval gates (scope authorization, first active scan), output provenance in the ledger | `environment/scope.py`, `guardrails/checks/autonomy_check.py` |
 | ASI10 Rogue Agents | behavioral scope + kill-switch (profile), immutable audit, per-session isolation | `guardrails/profiles.py` (autonomy block), `observability/audit.py` |
-| LLM02/LLM05 Leakage / Output | secret/PII redaction flags + output pattern blocks (profile), sanitisation in logs | `guardrails/profiles.py` (output block), `context/sanitize.py` |
+| LLM02/LLM05 Leakage / Output | secret/PII redaction flags + output pattern blocks (profile), sanitisation in logs; **network egress enforcement (default-deny; `deny`/`allowlist`/`scope-only`) on every outbound tool call & sandbox URL — the exfiltration/SSRF leg of the lethal trifecta, gated in code before the call runs** | `guardrails/profiles.py` (output block), `context/sanitize.py`, `guardrails/checks/network_check.py`, `guardrails/engine.py` (`SessionGuard`) |
 | LLM10 Unbounded Consumption | per-turn tool-call cap + per-session cost/token/wall-clock budgets (enforced at the gate, audited, and as a pre-model-call loop stop), step budget, metrics visibility | `guardrails/checks/resources_check.py`, `guardrails/engine.py` (`SessionGuard.budget_status`), `loop/react.py`, `observability/metrics.py` |
 
 ## The guardrail engine

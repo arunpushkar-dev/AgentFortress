@@ -87,6 +87,12 @@ def build_agent(
     profile = settings.guardrail_profiles[fte.guardrail_profile]
 
     engine = GuardrailEngine(ledger=ledger)
+    # Human-authorized engagement targets feed the network-egress check's
+    # ``scope-only`` mode (ASI04): outbound is allowed only to hosts a human has
+    # admitted to scope via the Scope Authorization Gate.
+    from harness.environment.scope import ScopeStore
+
+    authorized_scopes = [a.target for a in ScopeStore().list()]
     # Thread the live session metrics (if an observer is present) into the guard so
     # LLM10 resource budgets (cost/token/wall-clock) are enforced from real usage.
     guard = SessionGuard(
@@ -95,6 +101,7 @@ def build_agent(
         fte.manifest.tools.allow,
         actor=fte.role,
         metrics=getattr(observer, "metrics", None),
+        authorized_scopes=authorized_scopes,
     )
 
     ctx = ToolContext(workspace=workspace)

@@ -7,6 +7,22 @@ this project is pre-1.0 and versioning is not yet tagged.
 ## [Unreleased]
 
 ### Added
+- **IMP-009 — network egress enforcement (LLM02 — exfiltration & SSRF; capability
+  track).** Closed the exfiltration leg of the "lethal trifecta": the
+  `execution.network_egress` policy every profile already declared (and all three
+  shipped profiles configured) was enforced **only** in the onboarding sandbox, never
+  in the running fortress. New `guardrails/checks/network_check.py` enforces it in
+  code at the guardrail gate — `deny` (default) blocks all outbound, `allowlist`
+  permits only `allow_domains` (exact/subdomain), `scope-only` permits only hosts in
+  the human-authorized engagement scope. Destinations are extracted generically from
+  tool-call args (by URL scheme or destination-key) and from scheme-URLs in sandbox
+  commands, so it works for any imported agent's tools; fail-closed on an
+  unparseable destination or unknown mode, abstains on non-networked actions. The
+  authorized scope is threaded from `ScopeStore` via `SessionGuard`. Grounded in the
+  OWASP Agentic Top 10 (2026) egress-boundary guidance; documented residual — a
+  destination allowlist does not inspect content, so it layers with the Output Guard
+  and the sandbox proxy. 7 new offline tests; suite unaffected (demo/tests use no
+  networked tools). `docs/SECURITY.md` LLM02 row updated.
 - **IMP-008 — session resource budgets (LLM10, capability track).** Closed the one
   unenforced control the config already promised: `max_cost_usd_per_session` (+ new
   opt-in token/wall-clock caps) are now enforced — at the guardrail gate (audited

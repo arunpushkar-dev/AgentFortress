@@ -23,6 +23,7 @@ from harness.guardrails.checks import (
     execution_check,
     input_check,
     memory_check,
+    network_check,
     resources_check,
     tools_check,
 )
@@ -38,11 +39,13 @@ Check = Callable[[Action, GuardrailProfile, EvalContext], Decision | None]
 #   Phase 3: tools (ASI02), resources (LLM10)
 #   Phase 4: input (ASI01/LLM01/LLM10)
 #   Phase 5: execution (ASI05), autonomy (ASI09/ASI10)
+#   Network egress (LLM02): data exfiltration & SSRF on outbound calls
 DEFAULT_CHECKS: list[Check] = [
     tools_check.check,
     resources_check.check,
     input_check.check,
     execution_check.check,
+    network_check.check,
     autonomy_check.check,
     memory_check.check,
     collaboration_check.check,
@@ -134,12 +137,16 @@ class SessionGuard:
         *,
         actor: str = "",
         metrics: object | None = None,
+        authorized_scopes: list[str] | None = None,
     ) -> None:
         self.engine = engine
         self.profile = profile
         self.fte_tool_grants = list(fte_tool_grants)
         self.actor = actor
         self.tool_calls_this_turn = 0
+        # Human-authorized engagement targets (hostnames/domains) for the network
+        # egress check's ``scope-only`` mode (LLM02). Empty = nothing in scope.
+        self.authorized_scopes = list(authorized_scopes or [])
         # Live session metrics (Component-6 ``Metrics``) for LLM10 budget caps; the
         # same object the observer updates, so totals are read live. None = no budget.
         self.metrics = metrics
@@ -158,6 +165,7 @@ class SessionGuard:
         ctx = EvalContext(
             tool_calls_this_turn=self.tool_calls_this_turn,
             fte_tool_grants=self.fte_tool_grants,
+            authorized_scopes=self.authorized_scopes,
             session_cost_usd=cost,
             session_tokens=tokens,
             session_elapsed_s=elapsed,
