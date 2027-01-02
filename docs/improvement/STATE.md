@@ -9,7 +9,7 @@ this before stopping, approaching context limits, or any interruption. On the ne
 - **Last updated:** 2027-01-02
 - **Current stage:** Cycle 15 complete. **IMP-001–010 ✅ + FIX-001/002 ✅; IMP-011 slices 1–5 ✅; IMP-012 ✅.** Cycle 15 shipped **IMP-011 slice 5 — canonical FTE-manifest normalisation**: new `harness/onboarding/manifest_gen.py` turns an imported agent's analysis + approvals into a valid `agentfortress/v1`/`AIFTE` manifest (the Fortress's own portable contract). Deny-by-default/least-agency by construction: `tools.allow` derived only from APPROVED capabilities via a conservative cap→tool table, then intersected with the chosen profile's allow-list; profile chosen GENERICALLY (narrowest whose allow-list covers the need — no tenant profile name hardcoded). Written to runtime config dir (`fte-manifest.yaml`, never under `original/`) on approve/apply/rollback (best-effort, audited `manifest_generation_failed`); served at `GET /api/agents/{id}/manifest`. +8 manifest tests (round-tripped through the real `FTEManifest` loader), +1 IMP-011 eval (33). CI-confirmed green.
 - **Repo / source of truth:** https://github.com/arunpushkar-dev/AgentFortress (public, `main`)
-- **Last stable checkpoint (commit):** (pending CI) IMP-011 slice 5. Prior stable: `89dcb39` (IMP-011 slice 4, run 53272359825: lint·format·tests 3.11 ✅, 3.12 ✅, pip-audit ✅, gitleaks ✅); `e61c9ee`/IMP-011 slice 3, run 53268843801; `b580831`/IMP-011 slice 2, run 53265104074; `4f8876d`/IMP-012, run 53258490012; HLD `2640d53`, docs-only.
+- **Last stable checkpoint (commit):** `7f3401d` (IMP-011 slice 5). CI-confirmed **green** — run 53277531869: lint·format·tests 3.11 ✅, 3.12 ✅, pip-audit ✅, gitleaks ✅. (Prior: `89dcb39`/IMP-011 slice 4, run 53272359825; `e61c9ee`/IMP-011 slice 3, run 53268843801; `b580831`/IMP-011 slice 2, run 53265104074; `4f8876d`/IMP-012, run 53258490012; HLD `2640d53`, docs-only.)
 
 ## Completed improvements
 - **IMP-001 — CI pipeline & Dependabot** (`57e6a81`, prereq `8a5f27a`). Validated green: run 52059285018.
@@ -104,8 +104,7 @@ this before stopping, approaching context limits, or any interruption. On the ne
 - (The LinkedIn article series under `docs/articles/` predates this protocol and is not a backlog item. Article 4 — the Output Guard — was added this session alongside 1–3. The GitHub landing page / README was redesigned this session for a CEO-level audience with light-pastel graphics under `docs/assets/landing/`.)
 
 ## In-flight work
-- None. IMP-011 slice 5 implemented + validated locally (361 passed/2 skipped, 33 evals
-  green, ruff/black clean); commit + CI poll pending.
+- None. IMP-011 slice 5 (`7f3401d`) CI-confirmed green (run 53277531869).
 
 ## Pending / next
 - **IMP-011 — remaining slices (P1, in-progress).** Slices 1–5 shipped: Antigravity
