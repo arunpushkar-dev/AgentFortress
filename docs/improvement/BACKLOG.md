@@ -359,7 +359,7 @@ enforcement *inside* it. Hygiene is P1/P2 and release-blocking, so it leads.
   content denylists (e.g. per-tool regex policy) remain a possible config-side extension;
   shell command-injection stays `execution_check`'s + the sandbox's domain.
 
-### IMP-011 — Platform- & framework-agnostic agent import & integration — **P1** — `in-progress` (slices 1–4 ✅)
+### IMP-011 — Platform- & framework-agnostic agent import & integration — **P1** — `in-progress` (slices 1–5 ✅; all acceptance criteria met)
 > **Added by user request (2027-01-02).** Also codified as a **permanent architectural
 > invariant** — "Platform & Framework Independence" — in PROTOCOL §16a (+ §6/§10),
 > `docs/AGENT_ONBOARDING.md`, `README.md` (principle #9) and `CLAUDE.md`. Every future
@@ -411,10 +411,23 @@ enforcement *inside* it. Hygiene is P1/P2 and release-blocking, so it leads.
 > its own instructions + skills. No `harness/` internals changed to add a framework.
 > +10 execution tests + 4 parametrized interop execution-plan regressions (353 passed)
 > +1 IMP-011 eval (32 evals). Closes acceptance criterion #2 (imported agent runs under
-> governance with functionality preserved, per framework). **Remaining slices (still P1,
-> next picks):** deeper per-framework config generation (map detected capabilities to a
-> ready-to-apply least-agency runtime config); optional UI "Review update" / launch-plan
-> panel.
+> governance with functionality preserved, per framework).
+>
+> **Slice 5 delivered (cycle 15):** canonical FTE-manifest normalisation (proposed-approach
+> #3). New `harness/onboarding/manifest_gen.py` turns analysis + approvals into a valid
+> `agentfortress/v1`/`AIFTE` manifest — the Fortress's own portable contract — so an
+> imported foreign agent becomes a first-class FTE. Deny-by-default/least-agency by
+> construction: `tools.allow` derived only from APPROVED capabilities via a conservative
+> cap→tool table, intersected with the chosen profile's allow-list (the FTE⊆profile rule
+> holds automatically); profile chosen GENERICALLY (narrowest whose allow-list covers the
+> need — no tenant profile name in `harness/`); collaboration off by default. Persisted as
+> `fte-manifest.yaml` under the runtime config dir (never `original/`) on
+> approve/apply/rollback (best-effort, audited); served at `GET /api/agents/{id}/manifest`.
+> +8 manifest tests (validated through the real `FTEManifest` loader, 361 passed) +1 eval
+> (33). Completes proposed-approach item #3 (capability/config normalisation → canonical FTE
+> manifest). **With slices 1–5, every eventual acceptance criterion is met.** Remaining is
+> optional polish: a UI "Review update"/launch-plan/manifest panel; deeper executable-agent
+> dependency/config generation. Candidate to mark **done** and re-prioritise next cycle.
 
 - **Objective:** AgentFortress must seamlessly **import, integrate, and govern** any AI
   agent irrespective of the platform/framework/stack it was built on (incl. Claude Code,

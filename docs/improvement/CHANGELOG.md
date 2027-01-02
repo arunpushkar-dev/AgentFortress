@@ -7,6 +7,28 @@ this project is pre-1.0 and versioning is not yet tagged.
 ## [Unreleased]
 
 ### Added
+- **IMP-011 (slice 5) — canonical FTE-manifest normalisation.** The final onboarding
+  step: turn an imported foreign agent into a **first-class, portable AgentFortress FTE**.
+  New `harness/onboarding/manifest_gen.py` builds, from the analysis + the operator's
+  approvals, a valid `agentfortress/v1` / `AIFTE` manifest (the same contract a
+  hand-written `ftes/<name>/agent.yaml` uses). Two invariants hold **by construction**:
+  **deny-by-default / least agency** — `tools.allow` is derived only from the
+  operator-*approved* capabilities through an explicit, conservative capability→tool table
+  (a fresh import grants nothing), then intersected with the chosen profile's own
+  allow-list so the manifest can never request a tool the profile forbids (the fortress
+  rule: an FTE's `tools.allow` ⊆ its profile's `tools.allow`), with collaboration off by
+  default; and **generic, never tenant-coupled** — the guardrail profile is chosen by
+  *shape* (the narrowest available profile whose allow-list covers the needed tools), so no
+  tenant profile name is hardcoded in `harness/`. The manifest is written under the agent's
+  runtime config dir (`fte-manifest.yaml`, never under the sealed `original/`) on approve,
+  update-apply and rollback — best-effort (it is additive; a failure is audited as
+  `manifest_generation_failed` and never blocks governance) — and served read-only at
+  `GET /api/agents/{id}/manifest`. This completes proposed-approach item #3
+  (capability/config normalisation → canonical FTE manifest); with slices 1–5 **every
+  eventual IMP-011 acceptance criterion is met**. 8 new tests (each validated through the
+  **real** `FTEManifest` loader) + 1 IMP-011 improvement eval (33 evals now). Full suite
+  361 passed / 2 skipped. `docs/AGENT_ONBOARDING.md` gains a "Normalisation — the canonical
+  FTE manifest" section.
 - **IMP-011 (slice 4) — per-framework execution adapters (functionality preservation
   at launch).** Detection says *what* an imported agent is; this adds the adapters that
   say *how to run it* while governing it from the outside — **preserving its behaviour**,

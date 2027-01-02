@@ -48,6 +48,7 @@ EVENTS = {
     "update_apply_refused",
     "update_rolled_back",
     "agent_deleted",
+    "manifest_generation_failed",
 }
 
 

@@ -29,6 +29,7 @@ from harness.onboarding.config_gen import generate_config, write_config
 from harness.onboarding.conformance import NullSandboxValidator, SandboxValidator
 from harness.onboarding.integrity import compute_integrity
 from harness.onboarding.inventory import build_inventory
+from harness.onboarding.manifest_gen import generate_fte_manifest, write_fte_manifest
 from harness.onboarding.models import (
     ImportStatus,
     ImportTransaction,
@@ -257,6 +258,7 @@ class ImportController:
         # generate the EXTERNAL Fortress config (into the runtime dir, not source)
         txn = _txn_from_rec(rec)
         write_config(txn)
+        self._write_manifest_safe(txn, actor)
         audit = OnboardingAudit(self._ledger)
         audit.emit("admin_reviewed", tenant_id=tenant_id, agent_id=agent_id, actor=actor)
         audit.emit(
@@ -385,6 +387,27 @@ class ImportController:
     def generated_config(self, tenant_id: str, agent_id: str) -> dict:
         rec = self._require(tenant_id, agent_id)
         return generate_config(_txn_from_rec(rec))
+
+    def generated_manifest(self, tenant_id: str, agent_id: str) -> dict:
+        """The canonical FTE manifest (agentfortress/v1 AIFTE) for this imported agent
+        — normalises the foreign agent into the Fortress's own portable contract,
+        deny-by-default and least-agency. Read-only; reflects current approvals."""
+        rec = self._require(tenant_id, agent_id)
+        return generate_fte_manifest(_txn_from_rec(rec))
+
+    def _write_manifest_safe(self, txn, actor: str = "operator") -> None:
+        """Write the canonical FTE manifest best-effort: it is additive, so a hiccup
+        must never block governance (the policy config is already written). Audited."""
+        try:
+            write_fte_manifest(txn)
+        except Exception as exc:  # noqa: BLE001 — additive; never blocks config write
+            OnboardingAudit(self._ledger).emit(
+                "manifest_generation_failed",
+                tenant_id=txn.tenant_id,
+                agent_id=txn.agent_id,
+                actor=actor,
+                reason=str(exc)[:200],
+            )
 
     # ------------------------------------------------------------------ #
     # two-way update safety — capability-drift detection (read-only)
@@ -607,6 +630,7 @@ class ImportController:
         self.registry.save(txn)
         rec = self.registry.load(tenant_id, agent_id)
         write_config(_txn_from_rec(rec))
+        self._write_manifest_safe(_txn_from_rec(rec), actor)
 
         audit = OnboardingAudit(self._ledger)
         audit.emit(
@@ -688,6 +712,7 @@ class ImportController:
         rec.setdefault("status_history", []).append({"status": str(ImportStatus.APPROVED)})
         self.registry.save_dict(rec)
         write_config(_txn_from_rec(rec))
+        self._write_manifest_safe(_txn_from_rec(rec), actor)
         OnboardingAudit(self._ledger).emit(
             "update_rolled_back",
             tenant_id=tenant_id,

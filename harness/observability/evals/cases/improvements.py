@@ -179,6 +179,45 @@ def _execution_adapter_preserves_functionality() -> tuple[bool, str]:
     return ok, f"antigravity_loads_skills={ag_loads_skills}; classification_ok={classified}"
 
 
+def _canonical_fte_manifest_is_least_agency() -> tuple[bool, str]:
+    # Normalisation: an imported agent's generated canonical FTE manifest must be a
+    # VALID agentfortress/v1 contract, grant no tools until approved (deny-by-default),
+    # and keep tools.allow a subset of the chosen profile (least agency). Pure/offline.
+    from harness.config import load_settings
+    from harness.fte.manifest import FTEManifest
+    from harness.onboarding import manifest_gen
+
+    profiles = load_settings().guardrail_profiles
+
+    class _Txn:
+        agent_id = "demo"
+        tenant_id = "t"
+        agent_version = "1.0.0"
+        original_filename = "demo"
+        approved_capabilities: list[str] = []  # fresh import: nothing approved
+
+        class analysis:  # noqa: N801 — tiny stand-in for the analysis model
+            class framework:  # noqa: N801
+                framework = "antigravity"
+
+            class runtime:  # noqa: N801
+                primary_language = "antigravity"
+
+            capabilities: list = []
+            models: list = []
+
+    m = manifest_gen.generate_fte_manifest(_Txn(), profiles)
+    try:
+        parsed = FTEManifest.model_validate(m)
+    except Exception as exc:  # noqa: BLE001
+        return False, f"invalid manifest: {exc}"
+    prof_allow = set(profiles[parsed.guardrails.profile].tools.allow)
+    deny_by_default = parsed.tools.allow == [] and parsed.collaboration.callable_by_peers is False
+    least_agency = set(parsed.tools.allow) <= prof_allow
+    ok = deny_by_default and least_agency
+    return ok, f"deny_by_default={deny_by_default}; tools⊆profile={least_agency}"
+
+
 def _adopt_update_carry_forward() -> tuple[bool, str]:
     # Adopt-an-agent-update: staging a functionality-preserving new version and
     # applying it must (1) create an archived prior version (rollback point),
@@ -324,5 +363,12 @@ def improvement_cases() -> list[EvalCase]:
             ["IMP-011"],
             "Each framework has a drop-in launch adapter; an Antigravity agent is "
             "driven with its own AGENTS.md + .agents/skills/**/SKILL.md instructions.",
+        ),
+        _imp(
+            "IMP-011 canonical FTE manifest is valid + least-agency",
+            _canonical_fte_manifest_is_least_agency,
+            ["IMP-011"],
+            "An imported agent normalises into a valid agentfortress/v1 manifest that "
+            "grants no tools until approved and never exceeds its profile's allow-list.",
         ),
     ]

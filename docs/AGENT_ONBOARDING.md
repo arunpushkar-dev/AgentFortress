@@ -180,6 +180,32 @@ adapter's instruction globs into the container (`AF_INSTRUCTION_GLOBS`) — so n
 hardcodes a framework name. An unknown agent with no runnable program is driven as a
 generic prompt agent rather than left unrunnable.
 
+## Normalisation — the canonical FTE manifest
+
+The final step turns a foreign agent into a **first-class AgentFortress FTE**. From the
+analysis plus the operator's approvals,
+[`manifest_gen.py`](../harness/onboarding/manifest_gen.py) emits a **canonical FTE
+manifest** — the same `agentfortress/v1` / `AIFTE` contract a hand-written
+`ftes/<name>/agent.yaml` uses — written under the agent's runtime config dir (as
+`fte-manifest.yaml`, never under the sealed `original/`) and served at
+`GET /api/agents/{id}/manifest`. Two invariants hold **by construction**:
+
+- **Deny-by-default / least agency.** `tools.allow` is derived only from the
+  operator-*approved* capabilities (a fresh import approves nothing → empty `allow`),
+  through an explicit, conservative capability→tool table; it is then intersected with
+  the chosen profile's own allow-list, so the manifest can never request a tool the
+  profile forbids (the fortress-wide rule: an FTE's `tools.allow` ⊆ its profile's
+  `tools.allow`). Collaboration is off by default (`callable_by_peers: false`,
+  `may_call: []`).
+- **Generic, never tenant-coupled.** The guardrail profile is chosen by *shape*, not by
+  name — among the profiles the fortress actually has, the **narrowest** whose allow-list
+  covers the needed tools. No tenant profile name is ever hardcoded in `harness/`.
+
+The manifest is regenerated on approve, update-apply and rollback (best-effort — it is
+additive, so a hiccup never blocks governance; a failure is audited as
+`manifest_generation_failed`). The generated document is validated against the real
+`FTEManifest` loader in the test suite.
+
 ## Modules
 
 | Module | Responsibility |
@@ -194,6 +220,7 @@ generic prompt agent rather than left unrunnable.
 | `capability_graph.py` | normalized, traceable agent graph (cycle-safe) |
 | `risk.py` | deterministic, explainable risk → STANDARD/RESTRICTED/CRITICAL |
 | `config_gen.py` | external Fortress policy (deny-by-default), written to runtime dir |
+| `manifest_gen.py` | canonical FTE manifest (agentfortress/v1) — normalise an import into a portable FTE (deny-by-default, least-agency) |
 | `execution.py` | per-framework launch adapters (prompt vs executable; functionality preservation) |
 | `docker_gen.py` | per-agent Dockerfile + prompt-driver, generated from the analysis |
 | `conformance.py` | static conformance + sandbox-validator hook |

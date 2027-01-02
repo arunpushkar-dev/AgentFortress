@@ -1741,6 +1741,15 @@ def agent_config(agent_id: str, tenant_id: str | None = None) -> dict:
     return _controller().generated_config(tenant, agent_id)
 
 
+@app.get("/api/agents/{agent_id}/manifest")
+def agent_manifest(agent_id: str, tenant_id: str | None = None) -> dict:
+    """The canonical FTE manifest (agentfortress/v1 AIFTE) normalised from the imported
+    agent — deny-by-default, least-agency. Read-only; reflects current approvals."""
+    tenant = _tenant(tenant_id)
+    _require_agent(tenant, agent_id)
+    return _controller().generated_manifest(tenant, agent_id)
+
+
 @app.get("/api/agents/{agent_id}/recheck")
 def agent_recheck(agent_id: str, tenant_id: str | None = None) -> dict:
     """Two-way update safety (IMP-011): re-analyse the sealed source with the current

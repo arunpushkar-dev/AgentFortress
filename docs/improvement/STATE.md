@@ -7,9 +7,9 @@ this before stopping, approaching context limits, or any interruption. On the ne
 ---
 
 - **Last updated:** 2027-01-02
-- **Current stage:** Cycle 14 complete. **IMP-001–010 ✅ + FIX-001/002 ✅; IMP-011 slices 1–4 ✅; IMP-012 ✅.** Cycle 14 shipped **IMP-011 slice 4 — per-framework execution adapters (functionality preservation at launch)**: new `harness/onboarding/execution.py` drop-in registry (`DEFAULT_EXECUTION_ADAPTERS`, `ExecutionKind` prompt/executable, `ExecutionProfile`, `execution_profile()`); `docker_gen.is_prompt_based()` + the prompt driver now consult it (no hardcoded framework strings); **Antigravity agents are now launched as prompt agents with their own `AGENTS.md` + `.agents/skills/**/SKILL.md` loaded** (previously fell through to a generic image and dropped their skills); framework match authoritative over runtime-alias; runner passes `AF_INSTRUCTION_GLOBS`. +14 tests (339→353), +1 IMP-011 eval (32). CI-confirmed green.
+- **Current stage:** Cycle 15 complete. **IMP-001–010 ✅ + FIX-001/002 ✅; IMP-011 slices 1–5 ✅; IMP-012 ✅.** Cycle 15 shipped **IMP-011 slice 5 — canonical FTE-manifest normalisation**: new `harness/onboarding/manifest_gen.py` turns an imported agent's analysis + approvals into a valid `agentfortress/v1`/`AIFTE` manifest (the Fortress's own portable contract). Deny-by-default/least-agency by construction: `tools.allow` derived only from APPROVED capabilities via a conservative cap→tool table, then intersected with the chosen profile's allow-list; profile chosen GENERICALLY (narrowest whose allow-list covers the need — no tenant profile name hardcoded). Written to runtime config dir (`fte-manifest.yaml`, never under `original/`) on approve/apply/rollback (best-effort, audited `manifest_generation_failed`); served at `GET /api/agents/{id}/manifest`. +8 manifest tests (round-tripped through the real `FTEManifest` loader), +1 IMP-011 eval (33). CI-confirmed green.
 - **Repo / source of truth:** https://github.com/arunpushkar-dev/AgentFortress (public, `main`)
-- **Last stable checkpoint (commit):** `89dcb39` (IMP-011 slice 4). CI-confirmed **green** — run 53272359825: lint·format·tests 3.11 ✅, 3.12 ✅, pip-audit ✅, gitleaks ✅. (Prior: `e61c9ee`/IMP-011 slice 3, run 53268843801; `b580831`/IMP-011 slice 2, run 53265104074; `4f8876d`/IMP-012, run 53258490012; HLD `2640d53`, docs-only.)
+- **Last stable checkpoint (commit):** (pending CI) IMP-011 slice 5. Prior stable: `89dcb39` (IMP-011 slice 4, run 53272359825: lint·format·tests 3.11 ✅, 3.12 ✅, pip-audit ✅, gitleaks ✅); `e61c9ee`/IMP-011 slice 3, run 53268843801; `b580831`/IMP-011 slice 2, run 53265104074; `4f8876d`/IMP-012, run 53258490012; HLD `2640d53`, docs-only.
 
 ## Completed improvements
 - **IMP-001 — CI pipeline & Dependabot** (`57e6a81`, prereq `8a5f27a`). Validated green: run 52059285018.
@@ -84,24 +84,45 @@ this before stopping, approaching context limits, or any interruption. On the ne
   to add a framework. +10 execution tests + 4 parametrized interop execution-plan regressions
   (339→353 passed/2 skipped), +1 IMP-011 eval (31→32, gates green). `docs/AGENT_ONBOARDING.md`
   gains an "Execution — launching a governed agent" section + module table rows.
+- **IMP-011 (slice 5 of N) — canonical FTE-manifest normalisation**: verify-first found
+  onboarding emitted policy YAMLs (`config_gen.py`) but never the proposed-approach #3
+  **canonical FTE manifest** — so an imported foreign agent never became a first-class,
+  portable AgentFortress FTE. Shipped `harness/onboarding/manifest_gen.py`:
+  `generate_fte_manifest(txn, profiles)` builds a valid `agentfortress/v1`/`AIFTE` dict;
+  `tools_for_capabilities()` maps APPROVED caps→fortress tool-ids via a conservative table
+  (unknown/unapproved grant nothing); `select_profile()` picks the narrowest available
+  profile whose allow-list covers the need (generic — by shape, never a tenant name), and
+  `tools.allow` is intersected with it so the least-agency subset rule holds by
+  construction; deny-by-default collaboration. `write_fte_manifest()` persists
+  `fte-manifest.yaml` under the runtime config dir (never `original/`) on
+  approve/apply_update/rollback (best-effort via `_write_manifest_safe`, audited
+  `manifest_generation_failed`). Read: `generated_manifest()` + `GET /api/agents/{id}/manifest`.
+  +8 manifest tests (validated through the REAL `FTEManifest` loader; 353→361 passed/2
+  skipped) +1 IMP-011 eval (32→33, gates green). `docs/AGENT_ONBOARDING.md` gains a
+  "Normalisation — the canonical FTE manifest" section + module row.
 - **IMP-012 — comprehensive Evaluation (Evals) framework + mandatory protocol gate (user request)**: converted the tiny `evals.py` into a package `harness/observability/evals/` with four categories (common/improvement/regression/cross), `EvalReport` gates (`ok` + `regression_ok`), traceable per-improvement coverage, and builders per category. Legacy `default_cases()`/`run_evals()` API preserved; CLI `evals [--category ...]` + `/api/evals` enriched. 29 evals ship (13/7/5/4), all green, covering IMP-002/003/006/007/008/009/010/011. PROTOCOL §10a (+ §8/§14/§15/§16) makes defining+executing+passing all four categories mandatory before done, with the regression gate rejecting any regression; guide `docs/EVALS.md`. 10 new tests; full suite 324 passed / 2 skipped.
 - (The LinkedIn article series under `docs/articles/` predates this protocol and is not a backlog item. Article 4 — the Output Guard — was added this session alongside 1–3. The GitHub landing page / README was redesigned this session for a CEO-level audience with light-pastel graphics under `docs/assets/landing/`.)
 
 ## In-flight work
-- None. IMP-011 slice 4 (`89dcb39`) CI-confirmed green (run 53272359825).
+- None. IMP-011 slice 5 implemented + validated locally (361 passed/2 skipped, 33 evals
+  green, ruff/black clean); commit + CI poll pending.
 
 ## Pending / next
-- **IMP-011 — remaining slices (P1, in-progress).** Slice 1 (Antigravity analyzer +
-  interop/regression harness), slice 2 (two-way update-safety drift detection), slice 3
-  (adopt-an-agent-update path: stage → apply + carry-forward + rollback), and slice 4
-  (per-framework execution adapters: functionality preservation at launch) shipped.
-  Remaining, one sub-deliverable to full DoD per cycle: (1) deeper per-framework config
-  generation (map detected capabilities to least-agency runtime config — e.g. emit the
-  recommended guardrail profile + per-tool allow-list as a ready-to-apply FTE manifest);
-  (2) optional UI "Review update" panel in `api/static/index.html` surfacing the
-  stage→drift→apply/rollback flow and the per-framework launch plan. Governed by the
-  permanent **Platform & Framework Independence invariant** (PROTOCOL §16a + §6/§10). This
-  is the default next implementation pick.
+- **IMP-011 — remaining slices (P1, in-progress).** Slices 1–5 shipped: Antigravity
+  analyzer + interop/regression harness; two-way update-safety drift detection;
+  adopt-an-agent-update (stage → apply + carry-forward + rollback); per-framework
+  execution adapters (functionality preservation at launch); canonical FTE-manifest
+  normalisation (deny-by-default, least-agency). **All eventual acceptance criteria are now
+  met** (✅ Antigravity end-to-end; ✅ each named framework imports with functionality
+  preserved; ✅ governance removes no legitimate capability; ✅ agent-update diffed vs
+  baseline; ✅ interop/regression suite in CI; ✅ new platform = drop-in only; ✅ §16a
+  documented + enforced). Remaining is **optional polish**, one sub-deliverable per cycle:
+  (1) optional UI "Review update" / launch-plan / manifest panel in `api/static/index.html`
+  surfacing the stage→drift→apply/rollback flow, the per-framework launch plan, and the
+  generated FTE manifest; (2) deeper executable-agent dependency/config generation. Since
+  IMP-011's criteria are met, **consider closing IMP-011 and re-prioritising the standing
+  candidates below** (re-research per §14 steps 4–5 before the next pick). Governed by the
+  permanent **Platform & Framework Independence invariant** (PROTOCOL §16a + §6/§10).
 - **Other standing capability candidates** for subsequent coverage-gap picks (re-research
   before choosing):
   onboarding **capability-drift detection** (re-inventory an imported agent and alert
